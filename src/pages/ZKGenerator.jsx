@@ -6,6 +6,7 @@ import Card from "../components/common/Card";
 import Button from "../components/common/Button";
 import Badge from "../components/common/Badge";
 import { formatCurrency, generateMockHash } from "../utils/helpers";
+import { apiService } from "../services/api"; // 🔥 IMPORT BARIS INI
 
 const ZKGenerator = () => {
   const navigate = useNavigate();
@@ -96,24 +97,40 @@ const ZKGenerator = () => {
   }, [step]);
 
   // Handlers
-  const handleGenerateProof = async () => {
+ const handleGenerateProof = async () => {
     setGenerating(true);
-    // Simulate complex computation
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    
+    try {
+      // 1. Siapkan Payload
+      const payload = {
+        dateRange: proofConfig.dateRange,
+        rangeProof: proofConfig.rangeProof,
+        purpose: proofConfig.purpose,
+        userId: "cfo-user-id-123" // Hardcode CFO
+      };
 
-    const proof = {
-      id: `ZKP-${Date.now().toString().slice(-6)}`,
-      proofHash: generateMockHash(),
-      verificationLink: `https://blockreceipt.app/zk/verify/ZKP-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-      config: proofConfig,
-      status: "valid",
-      expiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
-    };
+      // 2. Panggil API
+      const result = await apiService.generateZKProof(payload);
 
-    setGeneratedProof(proof);
-    setGenerating(false);
-    setStep(3);
+      // 3. Set Result
+      const proof = {
+        id: result.proof.id,
+        proofHash: result.proof.proof_hash,
+        verificationLink: `${window.location.origin}/zk/verify/${result.proof.id}`,
+        createdAt: result.proof.created_at,
+        config: proofConfig,
+        status: "valid",
+        expiresAt: result.proof.expires_at,
+      };
+
+      setGeneratedProof(proof);
+      setStep(3);
+
+    } catch (error) {
+      alert("❌ " + error.message);
+    } finally {
+      setGenerating(false);
+    }
   };
 
   // Helper Components

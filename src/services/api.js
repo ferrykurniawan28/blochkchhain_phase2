@@ -32,6 +32,14 @@ export const apiService = {
 
   getZKProofs: () => fetchData("/zk/proofs"),
 
+  verifyZKProof: (id) => fetchData(`/zk/verify/${id}`),
+
+
+
+
+
+  
+
   // TAMBAHKAN INI:
   submitReceipt: async (payload) => {
     try {
@@ -83,20 +91,6 @@ export const apiService = {
       throw error;
     }
   },
-
-//   cfoAction: async (payload) => {
-//     try {
-//       const response = await fetch(`${API_BASE_URL}/cfo/action`, {
-//         method: "POST",
-//         headers: { "Content-Type": "application/json" },
-//         body: JSON.stringify(payload),
-//       });
-//       return await response.json();
-//     } catch (error) {
-//       console.error("CFO Action Error:", error);
-//       throw error;
-//     }
-//   }, 
 
   generateZKProof: async (payload) => {
     try {

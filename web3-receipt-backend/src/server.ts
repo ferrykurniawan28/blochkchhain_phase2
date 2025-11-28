@@ -120,7 +120,7 @@ app.post('/api/receipts', async (req, res) => {
     const newReceipt = await prisma.receipt.create({
       data: {
         id: receiptId,
-        user: { connect: { id: userId } },
+        user: { connect: { id: userId || "6cd72335-e7fc-4bc2-b8ca-5e5f91c2f4d1" } },        
         category: { connect: { id: agreement.category_id } }, 
         vendor_name: vendorName,
         invoice_number: invoiceNumber,
@@ -372,10 +372,16 @@ app.post('/api/zk/generate', async (req, res) => {
     const proofId = `ZKP-${Date.now()}`;
     const mockHash = "0x" + Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
 
-    const newProof = await prisma.zKProof.create({
+    // 🔥 HARDCODE ID YANG PASTI BENAR DARI DATA KAMU
+    // ID CFO: 6cd72335-e7fc-4bc2-b8ca-5e5f91c2f4d1
+    const VALID_USER_ID = "6cd72335-e7fc-4bc2-b8ca-5e5f91c2f4d1"; 
+
+    console.log("Connecting Proof to User ID:", VALID_USER_ID);
+
+   const newProof = await prisma.zKProof.create({
       data: {
         id: proofId,
-        user: { connect: { id: userId || "cfo-user-id-123" } },
+        user: { connect: { id: VALID_USER_ID } }, // Paksa pakai ID ini
         name: purpose || "General Expenditure Proof",
         purpose: purpose,
         date_range_start: startDate,
@@ -406,6 +412,40 @@ app.get('/api/zk/proofs', async (req, res) => {
     res.json(proofs);
   } catch (error) {
     res.status(500).json({ error: 'Gagal load proofs' });
+  }
+});
+
+
+// 13. VERIFY ZK PROOF (PUBLIC ACCESS) - WITH DEBUGGING
+app.get('/api/zk/verify/:id', async (req, res) => {
+  const { id } = req.params;
+  console.log("🔍 [DEBUG] Mencari Proof ID:", id);
+
+  try {
+    const proof = await prisma.zKProof.findUnique({
+      where: { id },
+      include: {
+        user: { select: { organization_name: true, wallet_address: true } }
+      }
+    });
+
+    if (!proof) {
+      console.log("❌ [DEBUG] Proof TIDAK DITEMUKAN di database.");
+      return res.status(404).json({ error: 'Proof not found' });
+    }
+
+    console.log("✅ [DEBUG] Proof Ditemukan:", proof.id);
+    
+    // Konversi Decimal ke String manual (Jaga-jaga error serialisasi)
+    const sanitizedProof = JSON.parse(JSON.stringify(proof, (key, value) =>
+        typeof value === 'bigint' ? value.toString() : value
+    ));
+
+    res.json(sanitizedProof);
+
+  } catch (error) {
+    console.error("💥 [DEBUG] Error Backend:", error);
+    res.status(500).json({ error: 'Gagal verifikasi proof' });
   }
 });
 
