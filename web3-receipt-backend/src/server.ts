@@ -1,17 +1,18 @@
+// src/server.ts
+
 // --- PATCH BIGINT (Supaya tidak error saat dikirim ke JSON) ---
 (BigInt.prototype as any).toJSON = function () {
   return this.toString();
 };
 // -------------------------------------------------------------
 
-// src/server.ts
 import express from 'express';
 import cors from 'cors';
 import { PrismaClient } from '@prisma/client';
 
 const app = express();
 const prisma = new PrismaClient();
-const PORT = 4000; // Kita bedakan dari React (biasanya 5173 atau 3000)
+const PORT = 4000;
 
 // Middleware
 app.use(cors());
@@ -19,19 +20,17 @@ app.use(express.json());
 
 // --- ROUTES ---
 
-// 1. GET VENDORS (Untuk Dropdown Frontend)
+// 1. GET VENDORS
 app.get('/api/vendors', async (req, res) => {
   try {
-    const vendors = await prisma.vendor.findMany({
-      select: { id: true, name: true } // Ambil yang perlu aja
-    });
+    const vendors = await prisma.vendor.findMany({ select: { id: true, name: true } });
     res.json(vendors);
   } catch (error) {
     res.status(500).json({ error: 'Gagal ambil vendor' });
   }
 });
 
-// 2. GET CATEGORIES (Untuk Dropdown Frontend)
+// 2. GET CATEGORIES
 app.get('/api/categories', async (req, res) => {
   try {
     const categories = await prisma.category.findMany({
@@ -44,21 +43,10 @@ app.get('/api/categories', async (req, res) => {
   }
 });
 
-// 3. POST CREATE AGREEMENT (Inti Fitur)
+// 3. POST CREATE AGREEMENT
 app.post('/api/agreements', async (req, res) => {
-  const { 
-    vendorId, 
-    categoryId, 
-    title, 
-    startDate, 
-    endDate, 
-    paymentTerms, 
-    items, // Array of items
-    createdBy // User ID (Finance Admin)
-  } = req.body;
-
+  const { vendorId, categoryId, title, startDate, endDate, paymentTerms, items, createdBy } = req.body;
   try {
-    // A. Hitung Total Value di Backend (Jangan percaya Frontend)
     let calculatedTotal = 0;
     const formattedItems = items.map((item: any) => {
       const subtotal = item.quantity * item.unitPrice;
@@ -72,11 +60,9 @@ app.post('/api/agreements', async (req, res) => {
       };
     });
 
-    // B. Generate ID Unik (AGR-YYYY-XXX)
     const count = await prisma.agreement.count();
     const agreementId = `AGR-2025-${String(count + 1).padStart(3, '0')}`;
 
-    // C. Simpan ke Database (Transaction: Header + Items)
     const newAgreement = await prisma.agreement.create({
       data: {
         id: agreementId,
@@ -87,35 +73,25 @@ app.post('/api/agreements', async (req, res) => {
         end_date: new Date(endDate),
         payment_terms: paymentTerms,
         total_value: calculatedTotal,
-        status: 'pending_vendor', // Default status sesuai flow
-        created_by: createdBy, // Dari User yang login
-        items: {
-          create: formattedItems
-        }
+        status: 'pending_vendor',
+        created_by: createdBy,
+        items: { create: formattedItems }
       }
     });
 
     console.log(`✅ Agreement Created: ${agreementId}`);
-    res.json({ 
-      success: true, 
-      message: 'Agreement Draft Created!', 
-      data: newAgreement 
-    });
-
+    res.json({ success: true, message: 'Agreement Draft Created!', data: newAgreement });
   } catch (error) {
     console.error("Error creating agreement:", error);
     res.status(500).json({ error: 'Gagal membuat agreement', details: error });
   }
 });
 
-// 4. GET ALL AGREEMENTS (Untuk Dashboard)
+// 4. GET ALL AGREEMENTS
 app.get('/api/agreements', async (req, res) => {
   try {
     const agreements = await prisma.agreement.findMany({
-      include: {
-        vendor: { select: { name: true } },
-        items: true // Sertakan detail item
-      },
+      include: { vendor: { select: { name: true } }, items: true },
       orderBy: { created_at: 'desc' }
     });
     res.json(agreements);
@@ -124,30 +100,16 @@ app.get('/api/agreements', async (req, res) => {
   }
 });
 
-// 5. POST SUBMIT RECEIPT (Menyimpan Invoice yang sudah Valid)
+// 5. POST SUBMIT RECEIPT
 app.post('/api/receipts', async (req, res) => {
-  const { 
-    vendorName, 
-    invoiceNumber, 
-    date, 
-    totalAmount, 
-    taxAmount, 
-    items, 
-    agreementId, 
-    userId, 
-    status 
-  } = req.body;
-
+  const { vendorName, invoiceNumber, date, totalAmount, taxAmount, items, agreementId, userId, status } = req.body;
   try {
-    // A. MOCKING BLOCKCHAIN 
     const mockTxHash = "0x" + Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
     const mockIpfsCid = "Qm" + Array(44).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
 
-    // B. GENERATE RECEIPT ID
     const count = await prisma.receipt.count();
     const receiptId = `RCP-2025-${String(count + 1).padStart(4, '0')}`;
 
-    // Ambil category_id dari agreement dulu untuk safety
     const agreement = await prisma.agreement.findUnique({
         where: { id: agreementId },
         select: { category_id: true } 
@@ -155,20 +117,11 @@ app.post('/api/receipts', async (req, res) => {
 
     if (!agreement) throw new Error("Agreement not found");
 
-    // C. SIMPAN KE DB (Receipt + Items + BlockchainRecord)
     const newReceipt = await prisma.receipt.create({
       data: {
         id: receiptId,
-        
-        // --- PERBAIKAN DI SINI (Gunakan connect) ---
-        user: { 
-            connect: { id: userId } 
-        },
-        category: { 
-            connect: { id: agreement.category_id } 
-        }, 
-        // -------------------------------------------
-
+        user: { connect: { id: userId } },
+        category: { connect: { id: agreement.category_id } }, 
         vendor_name: vendorName,
         invoice_number: invoiceNumber,
         receipt_date: new Date(date),
@@ -196,18 +149,12 @@ app.post('/api/receipts', async (req, res) => {
           }
         } : undefined,
 
-        ipfs_record: {
-          create: {
-            cid: mockIpfsCid,
-            file_type: 'image/jpeg'
-          }
-        }
+        ipfs_record: { create: { cid: mockIpfsCid, file_type: 'image/jpeg' } }
       }
     });
 
     console.log(`✅ Receipt Saved: ${receiptId} | Status: ${status}`);
     res.json({ success: true, data: newReceipt, txHash: mockTxHash });
-
   } catch (error) {
     console.error("Error saving receipt:", error);
     res.status(500).json({ error: 'Gagal menyimpan receipt', details: error });
@@ -222,17 +169,15 @@ app.get('/api/stats', async (req, res) => {
     const approvedThisMonth = await prisma.receipt.count({
       where: {
         status: 'verified',
-        created_at: {
-          gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) // Awal bulan ini
-        }
+        created_at: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) }
       }
     });
     
-    // Total Value (Sum of total_amount)
     const totalValueData = await prisma.receipt.aggregate({
       _sum: { total_amount: true },
       where: {
-        created_at: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) }
+        created_at: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
+        status: 'verified'
       }
     });
 
@@ -253,10 +198,7 @@ app.get('/api/receipts/recent', async (req, res) => {
     const receipts = await prisma.receipt.findMany({
       take: 5,
       orderBy: { created_at: 'desc' },
-      include: { 
-        items: true,
-        category: true // Opsional kalau butuh nama kategori
-      }
+      include: { items: true, category: true }
     });
     res.json(receipts);
   } catch (error) {
@@ -264,15 +206,12 @@ app.get('/api/receipts/recent', async (req, res) => {
   }
 });
 
-// 8. GET ALL SUBMISSIONS (AUDITOR VIEW)
+// 8. GET ALL SUBMISSIONS
 app.get('/api/receipts', async (req, res) => {
   try {
     const receipts = await prisma.receipt.findMany({
       orderBy: { created_at: 'desc' },
-      include: {
-        category: true,        // Untuk nama kategori
-        blockchain_record: true // Untuk Tx Hash & Block No
-      }
+      include: { category: true, blockchain_record: true }
     });
     res.json(receipts);
   } catch (error) {
@@ -280,20 +219,32 @@ app.get('/api/receipts', async (req, res) => {
   }
 });
 
-// 9. GET CFO APPROVALS (PENDING ITEMS)
-app.get('/api/cfo/approvals', async (req, res) => {
-  try {
-    // A. Pending Agreements
-    const pendingAgreements = await prisma.agreement.findMany({
-      where: { status: 'pending_cfo' },
-      include: { vendor: true }
-    });
+// 9. GET PENDING ITEMS (CFO & VENDOR) - FIXED TYPESCRIPT ERROR
+app.get('/api/approvals', async (req, res) => {
+  const { role } = req.query; 
 
-    // B. Pending Invoices (Over Limit / Fraud)
-    const pendingInvoices = await prisma.receipt.findMany({
-      where: { status: 'pending_approval' },
-      include: { category: true }
-    });
+  try {
+    // 🔥 PERBAIKAN: Definisikan tipe array explicitly
+    let pendingAgreements: any[] = [];
+    let pendingInvoices: any[] = [];
+
+    if (role === 'vendor') {
+        pendingAgreements = await prisma.agreement.findMany({
+            where: { status: 'pending_vendor' },
+            include: { vendor: true }
+        });
+    } else {
+        // CFO View
+        pendingAgreements = await prisma.agreement.findMany({
+            where: { status: 'pending_cfo' },
+            include: { vendor: true }
+        });
+        
+        pendingInvoices = await prisma.receipt.findMany({
+            where: { status: 'pending_approval' },
+            include: { category: true }
+        });
+    }
 
     res.json({
       agreements: pendingAgreements,
@@ -305,59 +256,156 @@ app.get('/api/cfo/approvals', async (req, res) => {
   }
 });
 
-// 10. POST CFO ACTION (APPROVE/REJECT)
-app.post('/api/cfo/action', async (req, res) => {
-  const { id, type, action, note, userId } = req.body; // type: 'agreement' | 'invoice'
+// 10. POST ACTION (GENERAL APPROVAL FLOW) - FIXED TYPESCRIPT ERROR
+app.post('/api/action', async (req, res) => {
+  const { id, type, action, role, note, userId } = req.body; 
 
   try {
-    const status = action === 'approve' ? 'active' : 'rejected'; // Untuk Agreement
-    const receiptStatus = action === 'approve' ? 'verified' : 'rejected'; // Untuk Receipt
-
-    let result;
+    let nextStatus = '';
+    let receiptStatus = '';
 
     if (type === 'agreement') {
-      result = await prisma.agreement.update({
-        where: { id },
-        data: { status }
-      });
-    } else if (type === 'invoice') {
-      // PERBAIKAN: Generate string selalu (biar tidak null type error), tapi dipakai cuma pas approve
-      const mockTxHash = "0x" + Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
-      
-      // Update Receipt
-      result = await prisma.receipt.update({
-        where: { id },
-        data: { 
-            status: receiptStatus,
-            // Jika diapprove, buat blockchain record
-            blockchain_record: action === 'approve' ? {
-                create: {
-                    tx_hash: mockTxHash,
-                    block_number: 12345678,
-                    network: 'Lisk Sepolia'
-                }
-            } : undefined
+        if (action === 'reject') {
+            nextStatus = 'rejected';
+        } else {
+            if (role === 'vendor') {
+                nextStatus = 'pending_cfo'; 
+            } else {
+                nextStatus = 'active'; 
+            }
         }
-      });
+        
+        // 🔥 PERBAIKAN: Gunakan 'as any' untuk memaksa status string
+        await prisma.agreement.update({
+            where: { id },
+            data: { status: nextStatus as any }
+        });
+
+    } else if (type === 'invoice') {
+        receiptStatus = action === 'approve' ? 'verified' : 'rejected';
+        const mockTxHash = action === 'approve' ? "0x" + Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('') : "";
+        
+        // 🔥 PERBAIKAN: Gunakan 'as any' untuk status
+        await prisma.receipt.update({
+            where: { id },
+            data: { 
+                status: receiptStatus as any,
+                blockchain_record: action === 'approve' ? {
+                    create: {
+                        tx_hash: mockTxHash,
+                        block_number: 12345678,
+                        network: 'Lisk Sepolia'
+                    }
+                } : undefined
+            }
+        });
     }
 
-    // Log Approval History
     await prisma.approvalLog.create({
       data: {
         agreement_id: type === 'agreement' ? id : null,
         receipt_id: type === 'invoice' ? id : null,
-        approver_id: userId,
-        role_at_time: 'cfo',
+        approver_id: userId || 'system',
+        role_at_time: role || 'cfo',
         action: action.toUpperCase(),
         notes: note
       }
     });
 
-    res.json({ success: true, message: `${type} ${action}d successfully` });
+    res.json({ success: true, message: `Action processed.` });
 
   } catch (error) {
-    console.error("Approval Error:", error);
-    res.status(500).json({ error: 'Gagal memproses approval' });
+    console.error("Action Error:", error);
+    res.status(500).json({ error: 'Gagal memproses action' });
+  }
+});
+
+// 11. GENERATE ZK PROOF
+app.post('/api/zk/generate', async (req, res) => {
+  const { dateRange, rangeProof, purpose, userId } = req.body;
+
+  try {
+    const startDate = new Date(dateRange.start);
+    startDate.setHours(0, 0, 0, 0);
+
+    const endDate = new Date(dateRange.end);
+    endDate.setHours(23, 59, 59, 999);
+
+    console.log("---------------- ZK DEBUG ----------------");
+    console.log("Range Query:", startDate.toISOString(), "s/d", endDate.toISOString());
+
+    const totalSpending = await prisma.receipt.aggregate({
+      _sum: { total_amount: true },
+      where: {
+        receipt_date: {
+          gte: startDate,
+          lte: endDate
+        },
+        status: 'verified'
+      }
+    });
+
+    const actualAmount = Number(totalSpending._sum.total_amount || 0);
+    const min = Number(rangeProof.min);
+    const max = Number(rangeProof.max);
+
+    console.log("💰 Total Found in DB:", actualAmount);
+    console.log("🔍 Logic:", rangeProof.type, "Min:", min, "Max:", max);
+
+    let isValid = false;
+    if (rangeProof.type === 'between') {
+      isValid = actualAmount >= min && actualAmount <= max;
+    } else if (rangeProof.type === 'less-than') {
+      isValid = actualAmount < max;
+    } else if (rangeProof.type === 'greater-than') {
+      isValid = actualAmount > min;
+    }
+
+    console.log("✅ Valid?", isValid);
+
+    if (!isValid) {
+      return res.status(400).json({ 
+        error: "Proof Generation Failed: Actual spending data does not satisfy the claim." 
+      });
+    }
+
+    const proofId = `ZKP-${Date.now()}`;
+    const mockHash = "0x" + Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
+
+    const newProof = await prisma.zKProof.create({
+      data: {
+        id: proofId,
+        user: { connect: { id: userId || "cfo-user-id-123" } },
+        name: purpose || "General Expenditure Proof",
+        purpose: purpose,
+        date_range_start: startDate,
+        date_range_end: endDate,
+        proof_type: rangeProof.type,
+        range_min: min,
+        range_max: max,
+        proof_hash: mockHash,
+        status: 'valid',
+        expires_at: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)
+      }
+    });
+
+    res.json({ success: true, proof: newProof });
+
+  } catch (error) {
+    console.error("ZK Error:", error);
+    res.status(500).json({ error: 'Gagal generate proof' });
+  }
+});
+
+// 12. GET ZK PROOFS
+app.get('/api/zk/proofs', async (req, res) => {
+  try {
+    const proofs = await prisma.zKProof.findMany({
+      orderBy: { created_at: 'desc' }
+    });
+    res.json(proofs);
+  } catch (error) {
+    res.status(500).json({ error: 'Gagal load proofs' });
   }
 });
 

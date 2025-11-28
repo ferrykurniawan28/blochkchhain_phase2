@@ -32,7 +32,7 @@ const CFOApprovals = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const data = await apiService.getCFOApprovals();
+      const data = await apiService.getApprovals('cfo');
 
       // 1. Map Pending Agreements
       const agreements = data.agreements.map(agr => ({
@@ -115,12 +115,13 @@ const CFOApprovals = () => {
   // 🔥 ACTION KE BACKEND
   const confirmAction = async () => {
     try {
-        await apiService.cfoAction({
+        await apiService.submitAction({
             id: modalState.item.id,
             type: modalState.item.type, // 'agreement' or 'invoice'
             action: modalState.type,    // 'approve' or 'reject'
             note: approvalNote,
-            userId: "cfo-user-id-123"   // Hardcode CFO ID
+            userId: "cfo-user-id-123",   // Hardcode CFO ID
+            role : "cfo"
         });
 
         alert(`${modalState.type === 'approve' ? 'Approved' : 'Rejected'} successfully!`);

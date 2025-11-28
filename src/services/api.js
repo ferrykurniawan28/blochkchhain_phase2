@@ -25,7 +25,12 @@ export const apiService = {
   getRecentInvoices: () => fetchData("/receipts/recent"),
   getAllReceipts: () => fetchData("/receipts"),
 
-  getCFOApprovals: () => fetchData("/cfo/approvals"),
+//   getCFOApprovals: () => fetchData("/cfo/approvals"),
+
+  // UPDATE: Support Role (default cfo, tapi temanmu bisa kirim 'vendor')
+  getApprovals: (role = 'cfo') => fetchData(`/approvals?role=${role}`),
+
+  getZKProofs: () => fetchData("/zk/proofs"),
 
   // TAMBAHKAN INI:
   submitReceipt: async (payload) => {
@@ -65,17 +70,47 @@ export const apiService = {
     }
   },
 
-  cfoAction: async (payload) => {
+  submitAction: async (payload) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/cfo/action`, {
+      const response = await fetch(`${API_BASE_URL}/action`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       return await response.json();
     } catch (error) {
-      console.error("CFO Action Error:", error);
+      console.error("Action Error:", error);
       throw error;
     }
-  }
+  },
+
+//   cfoAction: async (payload) => {
+//     try {
+//       const response = await fetch(`${API_BASE_URL}/cfo/action`, {
+//         method: "POST",
+//         headers: { "Content-Type": "application/json" },
+//         body: JSON.stringify(payload),
+//       });
+//       return await response.json();
+//     } catch (error) {
+//       console.error("CFO Action Error:", error);
+//       throw error;
+//     }
+//   }, 
+
+  generateZKProof: async (payload) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/zk/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Proof generation failed");
+      return result;
+    } catch (error) {
+      console.error("ZK Gen Error:", error);
+      throw error;
+    }
+  },
 };
