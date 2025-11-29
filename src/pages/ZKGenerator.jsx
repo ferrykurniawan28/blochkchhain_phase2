@@ -106,7 +106,7 @@ const ZKGenerator = () => {
         dateRange: proofConfig.dateRange,
         rangeProof: proofConfig.rangeProof,
         purpose: proofConfig.purpose,
-        userId: "cfo-user-id-123" // Hardcode CFO
+        userId: "f5d26810-43be-413b-949f-16a02b376e3c" // Hardcode CFO
       };
 
       // 2. Panggil API

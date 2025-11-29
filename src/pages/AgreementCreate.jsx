@@ -236,7 +236,7 @@ const AgreementCreate = () => {
           unitPrice: item.pricePerUnit // Di backend namanya unitPrice
         })),
         // Hardcode User ID (Finance Admin) sementara
-        createdBy: "aee87594-7c5e-445e-806b-de1c880865d9" 
+        createdBy: "9b4a727a-31ec-488a-9b5f-3a9c5a04fa22" 
       };
 
       // 2. Call API
@@ -672,7 +672,7 @@ const AgreementCreate = () => {
                       }
                       className="hidden"
                     />
-                    <div
+                    {/* <div
                       className={`p-4 border-2 rounded-xl transition-all ${
                         formData.paymentTerms === "installment"
                           ? "border-cyan-500 bg-cyan-500/10"
@@ -685,7 +685,7 @@ const AgreementCreate = () => {
                       <div className="text-xs text-slate-400">
                         Multiple payments by milestone
                       </div>
-                    </div>
+                    </div> */}
                   </label>
                 </div>
 

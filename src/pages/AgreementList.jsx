@@ -1,3 +1,5 @@
+// src/pages/AgreementList.jsx (UPDATE TOTAL FILE)
+
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import gsap from "gsap";
@@ -6,7 +8,7 @@ import Card from "../components/common/Card";
 import Button from "../components/common/Button";
 import Badge from "../components/common/Badge";
 import { formatCurrency, formatDate } from "../utils/helpers";
-import { apiService } from "../services/api"; // 🔥 IMPORT API SERVICE
+import { apiService } from "../services/api"; 
 
 const AgreementList = () => {
   const navigate = useNavigate();
@@ -16,11 +18,10 @@ const AgreementList = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("date-desc");
 
-  // 🔥 STATE REAL DATA
   const [agreements, setAgreements] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // FETCH DATA FROM API
+  // 🔥 FETCH DATA FROM API (Updated Mapping)
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -29,24 +30,33 @@ const AgreementList = () => {
         // Transform Data Backend -> UI Format
         const formattedData = data.map(agr => {
             const mainItem = agr.items && agr.items.length > 0 ? agr.items[0] : null;
+            
+            // 🔥 FIX STATUS MAPPING: Convert DB status ke format UI
+            const statusDb = agr.status || 'draft';
+            let uiStatus;
+            if (statusDb.includes('pending_cfo')) {
+                uiStatus = 'pending-cfo';
+            } else if (statusDb.includes('pending_vendor')) {
+                uiStatus = 'pending-vendor';
+            } else {
+                uiStatus = statusDb;
+            }
+
             return {
                 id: agr.id,
                 vendor: agr.vendor?.name || "Unknown Vendor",
-                category: "General", // Kategori bisa diambil jika relasi diload backend
+                category: agr.category?.name || "General", // Ambil nama kategori
                 itemName: mainItem ? mainItem.item_name : agr.title,
                 pricePerUnit: mainItem ? Number(mainItem.unit_price) : 0,
                 totalQuantity: mainItem ? mainItem.quantity : 0,
-                // Mock usage (karena belum ada tabel tracking usage per item)
                 usedQuantity: 0, 
                 totalValue: Number(agr.total_value),
                 contractPeriod: { 
                     start: agr.start_date, 
                     end: agr.end_date 
                 },
-                paymentTerms: agr.payment_terms === "Full Payment" ? "full" : "installment",
-                status: agr.status === "pending_vendor" ? "pending-vendor" : agr.status,
+                status: uiStatus, // Gunakan status yang sudah di-map
                 createdAt: agr.created_at,
-                createdBy: "Finance Team",
                 approvedBy: agr.status === "active" ? "CFO" : null,
                 contractAddress: agr.tx_hash,
             };
@@ -74,37 +84,14 @@ const AgreementList = () => {
 
   // GSAP Animations
   useEffect(() => {
-    if (loading) return; // Tunggu data ada dulu
+    if (loading) return; 
 
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
-
-      tl.fromTo(
-        ".page-header",
-        { y: -20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6 }
-      );
-
-      tl.fromTo(
-        ".stat-card",
-        { y: 20, opacity: 0, scale: 0.95 },
-        { y: 0, opacity: 1, scale: 1, duration: 0.5, stagger: 0.1 },
-        "-=0.3"
-      );
-
-      tl.fromTo(
-        ".filter-bar",
-        { y: 20, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.6 },
-        "-=0.2"
-      );
-
-      tl.fromTo(
-        ".agreement-card",
-        { y: 30, opacity: 0 },
-        { y: 0, opacity: 1, duration: 0.4, stagger: 0.08 },
-        "-=0.3"
-      );
+      tl.fromTo(".page-header", { y: -20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6 });
+      tl.fromTo(".stat-card", { y: 20, opacity: 0, scale: 0.95 }, { y: 0, opacity: 1, scale: 1, duration: 0.5, stagger: 0.1 }, "-=0.3");
+      tl.fromTo(".filter-bar", { y: 20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6 }, "-=0.2");
+      tl.fromTo(".agreement-card", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, stagger: 0.08 }, "-=0.3");
     }, pageRef);
 
     return () => ctx.revert();
@@ -116,7 +103,7 @@ const AgreementList = () => {
       active: "success",
       "pending-vendor": "warning",
       "pending-cfo": "warning",
-      expired: "default",
+      expired: "error",
       rejected: "error",
     };
     return variants[status] || "default";
@@ -133,17 +120,17 @@ const AgreementList = () => {
     return labels[status] || status;
   };
 
+  // 🔥 FILTER LOGIC (Updated to use mapped status)
   const filteredAgreements = agreements
     .filter((agreement) => {
-      if (selectedStatus !== "all" && agreement.status !== selectedStatus)
-        return false;
-      if (
-        searchQuery &&
-        !agreement.id.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !agreement.vendor.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !agreement.itemName.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-        return false;
+      // FIX: Bandingkan status UI yang sudah di-map dengan selected filter
+      if (selectedStatus !== "all") {
+        // Cek apakah status yang dipilih adalah pending, karena kita punya pending-vendor dan pending-cfo
+        if (selectedStatus === 'pending') { 
+            return agreement.status.includes('pending');
+        }
+        return agreement.status === selectedStatus;
+      }
       return true;
     })
     .sort((a, b) => {
@@ -239,7 +226,7 @@ const AgreementList = () => {
           <div className="stat-card bg-slate-900/50 border border-white/5 p-5 rounded-2xl backdrop-blur-md">
             <div className="flex justify-between items-start">
               <div className="text-slate-400 text-xs uppercase font-bold mb-2">
-                Expired
+                Expired/Rejected
               </div>
               <span className="text-slate-500 text-lg">⊗</span>
             </div>
@@ -296,9 +283,8 @@ const AgreementList = () => {
             >
               <option value="all">All Status</option>
               <option value="active">Active</option>
-              <option value="pending-vendor">Pending Vendor</option>
-              <option value="pending-cfo">Pending CFO</option>
-              <option value="expired">Expired</option>
+              <option value="pending">Pending Approval</option>
+              <option value="expired">Expired/Rejected</option>
             </select>
 
             <select
@@ -326,7 +312,7 @@ const AgreementList = () => {
               <div
                 key={agreement.id}
                 className="agreement-card group bg-slate-900/40 hover:bg-slate-800/60 border border-white/5 hover:border-cyan-500/30 rounded-2xl p-6 transition-all duration-300 cursor-pointer relative overflow-hidden"
-                onClick={() => navigate(`/agreements`)} // TODO: Add Detail Page later
+                onClick={() => navigate(`/agreements/${agreement.id}/review`)} 
               >
                 {/* Left Accent Border */}
                 <div className="absolute left-0 top-0 bottom-0 w-1 bg-cyan-500 opacity-0 group-hover:opacity-100 transition-opacity"></div>
@@ -444,44 +430,10 @@ const AgreementList = () => {
                         {formatDate(agreement.contractPeriod.end, "short")}
                       </div>
 
-                      <div className="text-xs text-slate-500 uppercase font-bold mb-2">
-                        Payment Terms
-                      </div>
-                      <div className="text-sm text-white">
-                        {agreement.paymentTerms === "full"
-                          ? "Full Payment"
-                          : "Installment"}
-                      </div>
+      
                     </div>
 
-                    <div className="flex gap-2 mt-4">
-                      {/*
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          navigate(`/agreements/${agreement.id}`);
-                        }}
-                        className="flex-1 bg-slate-800 hover:bg-slate-700 border-transparent text-xs"
-                      >
-                        Details
-                      </Button>
-                      */}
-                      {agreement.status === "active" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-cyan-400 hover:bg-cyan-500/10 text-xs"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/upload-receipt`);
-                          }}
-                        >
-                          Use →
-                        </Button>
-                      )}
-                    </div>
+                    
                   </div>
                 </div>
               </div>

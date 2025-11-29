@@ -34,11 +34,14 @@ export const apiService = {
 
   verifyZKProof: (id) => fetchData(`/zk/verify/${id}`),
 
+  getDailyLimits: () => fetchData("/limits"),
+
+  getCFOApprovals: () => fetchData("/approvals?role=cfo"), // <-- PENTING: pakai query param
+
+  getSingleAgreement: (id) => fetchData(`/agreements/${id}`),
 
 
 
-
-  
 
   // TAMBAHKAN INI:
   submitReceipt: async (payload) => {
@@ -107,4 +110,33 @@ export const apiService = {
       throw error;
     }
   },
+
+  updateDailyLimit: async (categoryId, amount) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/limits`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryId, amount }),
+      });
+      return await response.json();
+    } catch (error) {
+      console.error("Update Limit Error:", error);
+      throw error;
+    }
+  },
+
+  generateReportData: async (filters) => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/reports/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(filters),
+      });
+      return await response.json();
+    } catch (error) {
+      console.error("Report API Error:", error);
+      throw error;
+    }
+  },
+
 };

@@ -7,13 +7,15 @@ import Button from "../components/common/Button";
 import Badge from "../components/common/Badge";
 import { formatCurrency, formatDate } from "../utils/helpers";
 import { apiService } from "../services/api"; // 🔥 IMPORT API
+import { useNotify } from "../context/NotificationSystem"; // <-- TAMBAHKAN INI!
 
 const CFOApprovals = () => {
   const navigate = useNavigate();
+  const notify = useNotify(); // <-- TAMBAHKAN INI!
   const [searchParams] = useSearchParams();
   const pageRef = useRef(null);
   
-  // Default tab dari URL query param (misal dari dashboard klik 'review fraud')
+  // Default tab dari URL query param
   const [activeTab, setActiveTab] = useState(searchParams.get("tab") || "agreements"); 
   const [modalState, setModalState] = useState({ open: false, type: null, item: null });
   const [approvalNote, setApprovalNote] = useState("");
@@ -22,7 +24,7 @@ const CFOApprovals = () => {
   // REAL DATA STATES
   const [pendingAgreements, setPendingAgreements] = useState([]);
   const [invoicesOverLimit, setInvoicesOverLimit] = useState([]);
-  const [fraudAlerts, setFraudAlerts] = useState([]); // Mock fraud for now
+  const [fraudAlerts, setFraudAlerts] = useState([]); 
 
   // FETCH DATA
   useEffect(() => {
@@ -32,47 +34,66 @@ const CFOApprovals = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const data = await apiService.getApprovals('cfo');
+      // 1. Ambil Data Approval & Data Limit sekaligus
+      const [data, limitsData] = await Promise.all([
+        apiService.getApprovals('cfo'), // Pakai getApprovals dengan role cfo
+        apiService.getDailyLimits()
+      ]);
 
-      // 1. Map Pending Agreements
+      // Buat Map Limit biar gampang dicari: { "IT Infrastructure": 123456 }
+      const limitMap = {};
+      limitsData.forEach(l => {
+          if (l.category && l.category.name) {
+              limitMap[l.category.name] = Number(l.limit_amount);
+          }
+      });
+
+      // 2. Map Pending Agreements
       const agreements = data.agreements.map(agr => ({
         id: agr.id,
         vendor: agr.vendor?.name,
-        category: "General", 
+        category: "General", // Bisa diupdate jika backend kirim kategori agreement
         itemName: agr.title,
-        pricePerUnit: Number(agr.total_value), // Tampilkan total value saja
-        totalQuantity: 1, // Mock
+        pricePerUnit: Number(agr.total_value), 
+        totalQuantity: 1, 
         totalValue: Number(agr.total_value),
         contractPeriod: { start: agr.start_date, end: agr.end_date },
         paymentTerms: agr.payment_terms,
         createdBy: "Finance Team",
         createdAt: agr.created_at,
         vendorApprovedAt: agr.updated_at,
-        type: 'agreement' // Marker untuk API Action
+        type: 'agreement'
       }));
       setPendingAgreements(agreements);
 
-      // 2. Map Pending Invoices (Over Limit)
-      const invoices = data.invoices.map(inv => ({
-        id: inv.id,
-        agreementId: "AGR-LINKED",
-        vendor: inv.vendor_name,
-        category: inv.category?.name || "General",
-        itemName: inv.items && inv.items.length > 0 ? inv.items[0].description : "Mixed Items",
-        amount: Number(inv.total_amount),
-        quantity: inv.items ? inv.items.reduce((s, i) => s + i.quantity, 0) : 1,
-        date: inv.receipt_date,
-        dailyLimit: 50000000, // Hardcode limit visual
-        todaySpending: 0,
-        totalAfter: Number(inv.total_amount),
-        submittedBy: "Finance Team",
-        reason: "Exceeds daily limit threshold",
-        type: 'invoice' // Marker
-      }));
+      // 3. Map Pending Invoices (FIXED LIMIT & CATEGORY)
+      const invoices = data.invoices.map(inv => {
+        const categoryName = inv.category?.name || "General";
+        // 🔥 AMBIL LIMIT DARI MAP, JIKA TIDAK ADA PAKAI DEFAULT 50jt
+        const actualLimit = limitMap[categoryName] || 50000000; 
+
+        return {
+          id: inv.id,
+          agreementId: "AGR-LINKED",
+          vendor: inv.vendor_name,
+          category: categoryName, // 🔥 TAMPILKAN KATEGORI ASLI
+          itemName: inv.items && inv.items.length > 0 ? inv.items[0].description : "Mixed Items",
+          amount: Number(inv.total_amount),
+          quantity: inv.items ? inv.items.reduce((s, i) => s + i.quantity, 0) : 1,
+          date: inv.receipt_date,
+          
+          dailyLimit: actualLimit, // 🔥 GUNAKAN LIMIT ASLI DARI DB
+          
+          todaySpending: 0, // Mock
+          totalAfter: Number(inv.total_amount),
+          submittedBy: "Finance Team",
+          reason: `Exceeds limit (${formatCurrency(actualLimit)})`,
+          type: 'invoice'
+        };
+      });
       setInvoicesOverLimit(invoices);
 
-      // 3. Fraud Alerts (Kita ambil dari invoice yang sama tapi kita bedakan visualnya di tab fraud)
-      // Di real app, ini logika AI terpisah. Sekarang kita pakai data invoice pending sbg dummy fraud.
+      // 4. Fraud Alerts
       setFraudAlerts(invoices.map(inv => ({
         ...inv,
         fraudType: "Limit Violation",
@@ -112,26 +133,33 @@ const CFOApprovals = () => {
     setApprovalNote("");
   };
 
-  // 🔥 ACTION KE BACKEND
+  // 🔥 ACTION KE BACKEND (Updated to generic submitAction)
+  // 🔥 ACTION KE BACKEND (Menggunakan Notify)
   const confirmAction = async () => {
     try {
+        const actionType = modalState.type; // 'approve' atau 'reject'
+
         await apiService.submitAction({
             id: modalState.item.id,
-            type: modalState.item.type, // 'agreement' or 'invoice'
-            action: modalState.type,    // 'approve' or 'reject'
+            type: modalState.item.type,
+            action: actionType,
             note: approvalNote,
-            userId: "cfo-user-id-123",   // Hardcode CFO ID
-            role : "cfo"
+            userId: "cfo-user-id-123",
+            role : "cfo" 
         });
 
-        alert(`${modalState.type === 'approve' ? 'Approved' : 'Rejected'} successfully!`);
+        // Ganti alert() dengan notifikasi
+        if (actionType === 'approve') {
+             notify.success("Approval Confirmed", `Agreement/Invoice ${modalState.item.id} is now Verified on-chain.`);
+        } else {
+             notify.error("Transaction Declined", `The item ${modalState.item.id} has been rejected.`);
+        }
+
         setModalState({ open: false, type: null, item: null });
-        
-        // Refresh Data
-        loadData();
+        loadData(); // Refresh Data
 
     } catch (error) {
-        alert("Action failed: " + error.message);
+        notify.error("Action Failed", `Could not process action: ${error.message}`);
     }
   };
 
@@ -155,6 +183,8 @@ const CFOApprovals = () => {
       )}
     </button>
   );
+
+  if (loading) return <div className="min-h-screen bg-[#0B0F19] flex items-center justify-center text-slate-500">Loading Approvals...</div>;
 
   return (
     <div className="min-h-screen bg-[#0B0F19] text-slate-200 font-sans selection:bg-cyan-500/30" ref={pageRef}>
@@ -244,17 +274,25 @@ const CFOApprovals = () => {
                         <h3 className="text-xl font-bold text-white">{invoice.itemName}</h3>
                         <Badge variant="warning" size="sm">Over Limit</Badge>
                       </div>
+                      
+                      {/* INFO GRID */}
                       <div className="grid grid-cols-2 gap-4 text-sm mb-4">
                         <div><span className="text-slate-500">Invoice ID:</span><span className="text-white font-mono ml-2">{invoice.id}</span></div>
+                        {/* 🔥 KATEGORI SUDAH BENAR */}
+                        <div><span className="text-slate-500">Category:</span><span className="text-cyan-400 font-bold ml-2">{invoice.category}</span></div>
+                        
                         <div><span className="text-slate-500">Vendor:</span><span className="text-white ml-2">{invoice.vendor}</span></div>
                         <div><span className="text-slate-500">Date:</span><span className="text-white ml-2">{formatDate(invoice.date)}</span></div>
                       </div>
+
                       <div className="bg-amber-900/10 border border-amber-500/20 rounded-lg p-4 space-y-2 text-sm">
                         <div className="flex justify-between"><span className="text-slate-400">Daily Limit:</span><span className="text-white font-mono">{formatCurrency(invoice.dailyLimit)}</span></div>
                         <div className="flex justify-between"><span className="text-slate-400">This Invoice:</span><span className="text-amber-400 font-mono font-bold">{formatCurrency(invoice.amount)}</span></div>
-                        <div className="text-xs text-amber-300 bg-amber-500/10 px-2 py-1 rounded">⚠️ This transaction exceeds typical daily spending patterns.</div>
+                        <div className="text-xs text-amber-300 bg-amber-500/10 px-2 py-1 rounded">⚠️ Exceeds limit by {formatCurrency(invoice.amount - invoice.dailyLimit)}</div>
                       </div>
                     </div>
+                    
+                    {/* ACTIONS */}
                     <div className="flex flex-col justify-between border-t lg:border-t-0 lg:border-l border-white/5 pt-4 lg:pt-0 lg:pl-6 lg:w-64">
                       <div className="space-y-3">
                         <Button variant="primary" className="w-full bg-emerald-500 hover:bg-emerald-400" onClick={() => handleApprove(invoice, 'invoice')}>✓ Approve Invoice</Button>
@@ -268,7 +306,7 @@ const CFOApprovals = () => {
           </div>
         )}
 
-        {/* TAB 3: Fraud Alerts (Sama logicnya dgn invoices dulu) */}
+        {/* TAB 3: Fraud Alerts */}
         {activeTab === "fraud" && (
           <div className="space-y-4">
              {fraudAlerts.length === 0 ? (
@@ -278,21 +316,20 @@ const CFOApprovals = () => {
                 <p className="text-slate-400">System is clean.</p>
               </Card>
             ) : (
-                invoicesOverLimit.map((invoice) => ( // Pakai data invoice over limit sbg simulasi fraud
-                    <Card key={invoice.id} className="approval-item p-6 border-red-500/30 hover:border-red-500/50 transition-all bg-red-900/5">
+                fraudAlerts.map((fraud) => (
+                    <Card key={fraud.id} className="approval-item p-6 border-red-500/30 hover:border-red-500/50 transition-all bg-red-900/5">
                         <div className="flex items-center gap-3 mb-4">
                             <div className="w-10 h-10 rounded-full bg-red-500/20 flex items-center justify-center text-red-400 text-xl">🚨</div>
                             <div>
-                                <h3 className="text-xl font-bold text-red-400">Potential Fraud</h3>
+                                <h3 className="text-xl font-bold text-red-400">{fraud.fraudType}</h3>
                                 <p className="text-sm text-slate-400">Anomaly Detected</p>
                             </div>
                         </div>
                         <div className="bg-red-900/10 border border-red-500/20 rounded-lg p-4 text-sm text-white mb-4">
-                            Transaction {invoice.id} flagged for abnormal amount: {formatCurrency(invoice.amount)}
+                            Transaction {fraud.id} flagged for abnormal amount: {formatCurrency(fraud.amount)}
                         </div>
                         <div className="flex gap-2">
-                            <Button variant="secondary" className="w-full" onClick={() => navigate(`/receipt/${invoice.id}`)}>Inspect Details</Button>
-                            <Button variant="ghost" className="w-full text-red-400" onClick={() => handleReject(invoice, 'invoice')}>Reject & Flag</Button>
+                            <Button variant="ghost" className="w-full text-red-400" onClick={() => handleReject(fraud, 'invoice')}>Reject & Flag</Button>
                         </div>
                     </Card>
                 ))

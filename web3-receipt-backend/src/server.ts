@@ -87,11 +87,16 @@ app.post('/api/agreements', async (req, res) => {
   }
 });
 
-// 4. GET ALL AGREEMENTS
+
+// 4. GET ALL AGREEMENTS (Untuk Dashboard)
 app.get('/api/agreements', async (req, res) => {
   try {
     const agreements = await prisma.agreement.findMany({
-      include: { vendor: { select: { name: true } }, items: true },
+      include: {
+        vendor: { select: { name: true } },
+        items: true,
+        category: true // 🔥 TAMBAHKAN INI (Agar kategori tidak "General")
+      },
       orderBy: { created_at: 'desc' }
     });
     res.json(agreements);
@@ -120,7 +125,7 @@ app.post('/api/receipts', async (req, res) => {
     const newReceipt = await prisma.receipt.create({
       data: {
         id: receiptId,
-        user: { connect: { id: userId || "6cd72335-e7fc-4bc2-b8ca-5e5f91c2f4d1" } },        
+        user: { connect: { id: userId } },
         category: { connect: { id: agreement.category_id } }, 
         vendor_name: vendorName,
         invoice_number: invoiceNumber,
@@ -161,33 +166,100 @@ app.post('/api/receipts', async (req, res) => {
   }
 });
 
-// 6. GET DASHBOARD STATS
+// 6. GET DASHBOARD STATS (ADVANCED)
 app.get('/api/stats', async (req, res) => {
   try {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const firstDayOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+
+    // 1. Basic Stats
     const activeAgreements = await prisma.agreement.count({ where: { status: 'active' } });
     const pendingInvoices = await prisma.receipt.count({ where: { status: 'pending_approval' } });
     const approvedThisMonth = await prisma.receipt.count({
       where: {
         status: 'verified',
-        created_at: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) }
+        created_at: { gte: firstDayOfMonth }
       }
     });
     
     const totalValueData = await prisma.receipt.aggregate({
       _sum: { total_amount: true },
       where: {
-        created_at: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
+        created_at: { gte: firstDayOfMonth },
         status: 'verified'
       }
     });
+
+   // 2. Spending by Category (UBAH JADI BULANAN AGAR MUNCUL DATA LAMA)
+    const categorySpending = await prisma.receipt.groupBy({
+      by: ['category_id'],
+      _sum: { total_amount: true },
+      _count: { id: true },
+      where: {
+        created_at: { gte: firstDayOfMonth }, // <-- GANTI DARI 'today' KE 'firstDayOfMonth'
+        status: 'verified'
+      }
+    });
+    // Perkaya data kategori dengan nama (karena groupBy cuma return ID)
+    const categoryDetails = await Promise.all(categorySpending.map(async (item) => {
+        const cat = await prisma.category.findUnique({ where: { id: item.category_id } });
+        const limit = await prisma.dailyLimit.findUnique({ where: { category_id: item.category_id } });
+        return {
+            category: cat?.name || "Unknown",
+            amount: Number(item._sum.total_amount || 0),
+            count: item._count.id,
+            limit: Number(limit?.limit_amount || 50000000) // Default limit 50jt
+        };
+    }));
+
+    // 3. 6-Month Trend
+    // Karena Prisma SQLite/MySQL agak ribet soal date grouping, kita tarik data 6 bulan terakhir lalu olah di JS
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+    sixMonthsAgo.setDate(1); // Awal bulan
+
+    const trendDataRaw = await prisma.receipt.findMany({
+        where: {
+            created_at: { gte: sixMonthsAgo },
+            status: 'verified'
+        },
+        select: { created_at: true, total_amount: true }
+    });
+
+    // Olah data trend di JS
+    const trendMap = new Map();
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    
+    // Inisialisasi 6 bulan terakhir dengan 0
+    for (let i = 5; i >= 0; i--) {
+        const d = new Date();
+        d.setMonth(d.getMonth() - i);
+        const key = monthNames[d.getMonth()];
+        trendMap.set(key, 0);
+    }
+
+    trendDataRaw.forEach(r => {
+        const key = monthNames[new Date(r.created_at).getMonth()];
+        if (trendMap.has(key)) {
+            trendMap.set(key, trendMap.get(key) + Number(r.total_amount));
+        }
+    });
+
+    const monthlyTrend = Array.from(trendMap, ([month, amount]) => ({ month, amount }));
 
     res.json({
       activeAgreements,
       pendingInvoices,
       approvedThisMonth,
-      totalValueThisMonth: Number(totalValueData._sum.total_amount || 0)
+      totalValueThisMonth: Number(totalValueData._sum.total_amount || 0),
+      categorySpending: categoryDetails,
+      monthlyTrend
     });
+
   } catch (error) {
+    console.error("Stats Error:", error);
     res.status(500).json({ error: 'Gagal ambil stats' });
   }
 });
@@ -206,15 +278,34 @@ app.get('/api/receipts/recent', async (req, res) => {
   }
 });
 
-// 8. GET ALL SUBMISSIONS
+// 8. GET ALL SUBMISSIONS (PAGINATED)
 app.get('/api/receipts', async (req, res) => {
+  // Extract pagination params
+  const page = parseInt(req.query.page as string) || 1;
+  const limit = parseInt(req.query.limit as string) || 5; // Default 5 items per page
+  const offset = (page - 1) * limit;
+
   try {
+    // 1. Get Total Count (for pagination footer)
+    const totalCount = await prisma.receipt.count();
+
+    // 2. Get Paginated Data
     const receipts = await prisma.receipt.findMany({
       orderBy: { created_at: 'desc' },
+      skip: offset, // Pagination offset
+      take: limit,  // Pagination limit
       include: { category: true, blockchain_record: true }
     });
-    res.json(receipts);
+
+    // 3. Return data structure for pagination
+    res.json({
+        data: receipts,
+        total: totalCount,
+        page,
+        limit
+    });
   } catch (error) {
+    console.error("Error fetching paginated receipts:", error);
     res.status(500).json({ error: 'Gagal ambil data submissions' });
   }
 });
@@ -374,7 +465,7 @@ app.post('/api/zk/generate', async (req, res) => {
 
     // 🔥 HARDCODE ID YANG PASTI BENAR DARI DATA KAMU
     // ID CFO: 6cd72335-e7fc-4bc2-b8ca-5e5f91c2f4d1
-    const VALID_USER_ID = "6cd72335-e7fc-4bc2-b8ca-5e5f91c2f4d1"; 
+    const VALID_USER_ID = "f5d26810-43be-413b-949f-16a02b376e3c"; 
 
     console.log("Connecting Proof to User ID:", VALID_USER_ID);
 
@@ -448,6 +539,173 @@ app.get('/api/zk/verify/:id', async (req, res) => {
     res.status(500).json({ error: 'Gagal verifikasi proof' });
   }
 });
+
+// 14. GENERATE REPORT (FILTERED DATA)
+app.post('/api/reports/generate', async (req, res) => {
+  const { startDate, endDate, categories } = req.body;
+
+  try {
+    // 1. Setup Filter Tanggal
+    const start = new Date(startDate);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(endDate);
+    end.setHours(23, 59, 59, 999);
+
+    // 2. Setup Filter Kategori
+    let categoryFilter = {};
+    if (categories && categories.length > 0) {
+      // Filter berdasarkan nama kategori yang berelasi
+      categoryFilter = {
+        category: {
+          name: { in: categories }
+        }
+      };
+    }
+
+    // 3. Query Database
+    const reportData = await prisma.receipt.findMany({
+      where: {
+        status: 'verified', // Hanya ambil yang sudah verified
+        receipt_date: {
+          gte: start,
+          lte: end
+        },
+        ...categoryFilter
+      },
+      include: {
+        category: true,
+        blockchain_record: true
+      },
+      orderBy: { receipt_date: 'desc' }
+    });
+
+    res.json(reportData);
+
+  } catch (error) {
+    console.error("Report Error:", error);
+    res.status(500).json({ error: 'Gagal generate report' });
+  }
+});
+
+// 15. GET SINGLE AGREEMENT BY ID (For Vendor Review Page)
+app.get('/api/agreements/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    const agreement = await prisma.agreement.findUnique({
+      where: { id },
+      include: {
+        vendor: { select: { name: true } },
+        items: true,
+        category: true
+      }
+    });
+
+    if (!agreement) {
+      return res.status(404).json({ error: 'Agreement not found' });
+    }
+
+    res.json(agreement);
+  } catch (error) {
+    console.error("Single Agreement Fetch Error:", error);
+    res.status(500).json({ error: 'Gagal mengambil detail agreement' });
+  }
+});
+
+
+// 1. GET DAILY LIMITS (FIXED: Returns ALL categories with set limit or 0)
+app.get('/api/limits', async (req, res) => {
+  try {
+    // 1. Ambil SEMUA Kategori
+    const categories = await prisma.category.findMany();
+
+    // 2. Ambil SEMUA Limit yang sudah di-set
+    const limits = await prisma.dailyLimit.findMany();
+    
+    // 3. Gabungkan (Merge) data di JS
+    const limitsMap = new Map(limits.map(l => [l.category_id, l]));
+
+    const mergedData = categories.map(cat => ({
+        category_id: cat.id,
+        category: cat,
+        // LEFT JOIN logic: Ambil limit yang sudah ada, atau 0
+        limit_amount: limitsMap.get(cat.id)?.limit_amount || 0, 
+        id: limitsMap.get(cat.id)?.id || null // ID limit record (null jika record baru)
+    }));
+
+    res.json(mergedData);
+  } catch (error) {
+    console.error("Gagal ambil limit:", error);
+    res.status(500).json({ error: 'Gagal ambil limit' });
+  }
+});
+
+// Endpoint POST /api/limits (UPDATE DAILY LIMIT) tetap sama
+
+// 2. UPDATE DAILY LIMIT
+app.post('/api/limits', async (req, res) => {
+  const { categoryId, amount, userId } = req.body; // 🔥 Tambahkan userId di payload dari FE
+  try {
+    const oldLimitRecord = await prisma.dailyLimit.findUnique({
+        where: { category_id: categoryId },
+        select: { limit_amount: true }
+    });
+    
+    const oldLimit = Number(oldLimitRecord?.limit_amount || 0);
+    const newAmount = Number(amount);
+    
+    // Simpan/Update Limit
+    const limit = await prisma.dailyLimit.upsert({
+      where: { category_id: categoryId },
+      update: { limit_amount: newAmount },
+      create: { 
+        category_id: categoryId,
+        limit_amount: newAmount
+      }
+    });
+
+    // 🔥 LOG PERUBAHAN KE APPROVAL_LOGS
+    await prisma.approvalLog.create({
+        data: {
+            approver_id: userId || 'system', // Dapatkan dari FE
+            role_at_time: 'cfo',
+            action: 'LIMIT_UPDATE',
+            notes: `Limit changed from ${oldLimit} to ${newAmount}`
+        }
+    });
+
+    res.json({ success: true, data: limit });
+  } catch (error) {
+    console.error("Update Limit Error:", error);
+    res.status(500).json({ error: 'Gagal update limit' });
+  }
+});
+
+
+// 17. GET SINGLE RECEIPT DETAIL
+app.get('/api/receipts/:id', async (req, res) => {
+  const { id } = req.params;
+  try {
+    const receipt = await prisma.receipt.findUnique({
+      where: { id },
+      include: {
+        category: true,
+        blockchain_record: true,
+        ipfs_record: true,
+        items: true // Sertakan detail item
+      }
+    });
+
+    if (!receipt) {
+      return res.status(404).json({ error: 'Receipt not found' });
+    }
+
+    res.json(receipt);
+  } catch (error) {
+    console.error("Single Receipt Detail Error:", error);
+    res.status(500).json({ error: 'Gagal mengambil detail receipt' });
+  }
+});
+
 
 // Start Server
 app.listen(PORT, () => {
