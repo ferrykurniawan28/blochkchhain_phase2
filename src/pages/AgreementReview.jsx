@@ -7,12 +7,16 @@ import Button from "../components/common/Button";
 import Badge from "../components/common/Badge";
 import { formatCurrency, formatDate } from "../utils/helpers";
 import { apiService } from "../services/api"; // 🔥 IMPORT API
+import { useBlockchainIntegration } from "../hooks/useBlockchainIntegration"; // 🔗 BLOCKCHAIN
+import { useNotify } from "../context/NotificationSystem"; // 🔔 NOTIFICATIONS
 
 const VENDOR_USER_ID = "vendor-id-dummy"; // ID Vendor Hardcode
 
 const AgreementReview = () => {
   const { agreementId } = useParams();
   const navigate = useNavigate();
+  const notify = useNotify(); // 🔔 NOTIFICATIONS
+  const { approveAgreement: approveAgreementOnChain, txHash, txConfirmed } = useBlockchainIntegration(); // 🔗 BLOCKCHAIN
   const pageRef = useRef(null);
   
   const [action, setAction] = useState(null); // 'approve', 'negotiate', 'reject'
@@ -21,6 +25,7 @@ const AgreementReview = () => {
   
   // Data utama dari API
   const [agreement, setAgreement] = useState(null); 
+  const [blockchainTxData, setBlockchainTxData] = useState(null); // 🔗 BLOCKCHAIN TX DATA 
   
   // Negotiation form
   const [negotiationData, setNegotiationData] = useState({
@@ -66,37 +71,70 @@ const AgreementReview = () => {
   }, [agreementId]);
 
 
-  // Handle Actions (API Submissions)
+  // Handle Actions (API Submissions with Blockchain)
   const submitVendorAction = async (actionType, reason, proposedPrice = null) => {
     if (!agreement) return;
 
     setIsProcessing(true);
     try {
+        // 1. BLOCKCHAIN APPROVAL 🔗
+        let blockchainResult = null;
+        
+        if (actionType === 'approve') {
+          notify.info("Approving on Blockchain", "Please confirm in your wallet...");
+          blockchainResult = await approveAgreementOnChain(agreement.id);
+          
+          if (!blockchainResult.success) {
+            throw new Error(blockchainResult.error || "Blockchain approval failed");
+          }
+        }
+
+        // 2. DATABASE UPDATE
+        notify.info("Recording Approval", "Updating database...");
         const payload = {
             id: agreement.id,
             type: 'agreement', 
             action: actionType, // 'approve', 'reject', or 'negotiate'
-            role: 'vendor',     // PENTING: Penanda role
+            role: 'vendor',
             userId: VENDOR_USER_ID,
             note: reason,
-            proposedPrice: proposedPrice // Data negosiasi
+            proposedPrice: proposedPrice,
+            txHash: blockchainResult?.txHash // 🔗 BLOCKCHAIN TX HASH
         };
         
-        // Cek Negotiate/Reject Form
-        if ((actionType === 'negotiate' && (!negotiationData.proposedPrice || !reason)) || 
+        // Validation
+        if ((actionType === 'negotiate' && (!proposedPrice || !reason)) || 
             (actionType === 'reject' && !reason)) {
-            alert(`Please fill in all required fields for ${actionType}.`);
+            notify.error("Missing Fields", `Please fill in all required fields for ${actionType}.`);
             setIsProcessing(false);
             return;
         }
 
         const result = await apiService.submitAction(payload);
         
-        alert(`${actionType} success! Status: ${result.message}`);
-        navigate("/vendor/dashboard");
+        if (actionType === 'approve') {
+          const txLink = blockchainResult?.txHash 
+            ? `\nTX: ${blockchainResult.txHash.substring(0, 10)}...`
+            : "";
+          notify.success(
+            "Agreement Approved! 🚀",
+            `Agreement has been approved on blockchain.${txLink}`
+          );
+          setBlockchainTxData({
+            txHash: blockchainResult?.txHash,
+            explorerUrl: `https://lisk-sepolia.blockscout.com/tx/${blockchainResult?.txHash}`
+          });
+        } else if (actionType === 'negotiate') {
+          notify.info("Counteroffer Sent", "Finance team will review your proposal.");
+        } else {
+          notify.warning("Agreement Declined", "Finance team will be notified.");
+        }
+        
+        setTimeout(() => navigate("/vendor/dashboard"), 2000);
 
     } catch (error) {
-        alert("Action failed: " + error.message);
+        notify.error("Action Failed", error.message || "Could not submit action");
+        console.error("Action error:", error);
     } finally {
         setIsProcessing(false);
     }

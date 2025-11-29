@@ -266,10 +266,10 @@ model ZKProof {
   range_min            Decimal   @db.Decimal(18, 2)
   range_max            Decimal   @db.Decimal(18, 2)
   
-  actual_amount_encrypted Bytes? 
+  actual_amount_encrypted Bytes? @db.LongBlob
   actual_amount_hash      String?
   
-  proof_metadata       Json?     
+  proof_metadata       String?   @db.Text  // CHANGED FROM Json? TO String?
   include_categories   Boolean   @default(false)
   status               ZKStatus  @default(valid)
   is_public            Boolean   @default(true)

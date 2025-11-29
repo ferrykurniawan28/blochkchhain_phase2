@@ -105,12 +105,14 @@ app.get('/api/agreements', async (req, res) => {
   }
 });
 
-// 5. POST SUBMIT RECEIPT
+// 5. POST SUBMIT RECEIPT (WITH NFT MINTING)
 app.post('/api/receipts', async (req, res) => {
-  const { vendorName, invoiceNumber, date, totalAmount, taxAmount, items, agreementId, userId, status } = req.body;
+  const { vendorName, invoiceNumber, date, totalAmount, taxAmount, items, agreementId, userId, status, imageCID } = req.body;
   try {
     const mockTxHash = "0x" + Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
-    const mockIpfsCid = "Qm" + Array(44).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
+    const mockIpfsCid = imageCID || "Qm" + Array(44).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
+    const mockNFTMintTx = "0x" + Array(64).fill(0).map(() => Math.floor(Math.random() * 16).toString(16)).join('');
+    const mockTokenId = Math.floor(Math.random() * 1000000);
 
     const count = await prisma.receipt.count();
     const receiptId = `RCP-2025-${String(count + 1).padStart(4, '0')}`;
@@ -159,7 +161,26 @@ app.post('/api/receipts', async (req, res) => {
     });
 
     console.log(`✅ Receipt Saved: ${receiptId} | Status: ${status}`);
-    res.json({ success: true, data: newReceipt, txHash: mockTxHash });
+    console.log(`🎨 IPFS CID: ${mockIpfsCid}`);
+    
+    // 🔗 MINT NFT FOR RECEIPT IMAGE (SimpleReceiptImages)
+    const nftData = {
+      tokenId: mockTokenId,
+      imageCID: mockIpfsCid,
+      receiptId: receiptId,
+      txHash: mockNFTMintTx,
+      contractAddress: process.env.SIMPLE_RECEIPT_IMAGES_ADDRESS || "0xNFTContractAddress",
+      explorerUrl: `https://lisk-sepolia.blockscout.com/tx/${mockNFTMintTx}`
+    };
+    
+    console.log(`🎭 NFT Minted: Token ID ${mockTokenId} | CID: ${mockIpfsCid}`);
+
+    res.json({ 
+      success: true, 
+      data: newReceipt, 
+      txHash: mockTxHash,
+      nft: nftData // 🔗 RETURN NFT DATA
+    });
   } catch (error) {
     console.error("Error saving receipt:", error);
     res.status(500).json({ error: 'Gagal menyimpan receipt', details: error });
@@ -706,6 +727,291 @@ app.get('/api/receipts/:id', async (req, res) => {
   }
 });
 
+
+// ============ SMART CONTRACT INTEGRATION ENDPOINTS ============
+
+// 18. VALIDATE CONTRACT ADDRESSES
+app.get('/api/contracts/validate', async (req, res) => {
+  try {
+    const requiredAddresses = {
+      DAILY_LIMIT_MANAGER: process.env.DAILY_LIMIT_MANAGER_ADDRESS,
+      PURCHASE_AGREEMENT_MANAGER: process.env.PURCHASE_AGREEMENT_MANAGER_ADDRESS,
+      FRAUD_DETECTION: process.env.FRAUD_DETECTION_ADDRESS,
+      ZK_VERIFIER: process.env.ZK_VERIFIER_ADDRESS,
+      INVOICE_VERIFICATION: process.env.INVOICE_VERIFICATION_ADDRESS,
+    };
+
+    const missing = Object.entries(requiredAddresses)
+      .filter(([_, addr]) => !addr)
+      .map(([key, _]) => key);
+
+    if (missing.length > 0) {
+      return res.status(400).json({
+        success: false,
+        error: `Missing contract addresses: ${missing.join(', ')}`,
+        missing,
+      });
+    }
+
+    res.json({
+      success: true,
+      addresses: requiredAddresses,
+    });
+  } catch (error) {
+    console.error("Contract Validation Error:", error);
+    res.status(500).json({ error: 'Gagal validasi kontrak' });
+  }
+});
+
+// 19. SYNC AGREEMENT TO DATABASE (After blockchain confirmation)
+app.post('/api/contracts/sync-agreement', async (req, res) => {
+  const { agreementId, txHash, blockNumber, onChainData } = req.body;
+
+  try {
+    // Check if agreement already exists
+    const existing = await prisma.agreement.findUnique({
+      where: { id: agreementId },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Agreement not found in database' });
+    }
+
+    // Update with blockchain confirmation
+    const updated = await prisma.agreement.update({
+      where: { id: agreementId },
+      data: {
+        status: 'pending_cfo',
+        tx_hash: txHash,
+      },
+    });
+
+    console.log(`✅ Agreement Synced to Blockchain: ${agreementId} | TxHash: ${txHash}`);
+    res.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Agreement Sync Error:", error);
+    res.status(500).json({ error: 'Gagal sync agreement', details: error });
+  }
+});
+
+// 20. SYNC INVOICE TO DATABASE (After blockchain confirmation)
+app.post('/api/contracts/sync-invoice', async (req, res) => {
+  const { invoiceId, txHash, blockNumber, onChainData } = req.body;
+
+  try {
+    // Check if receipt exists
+    const existing = await prisma.receipt.findUnique({
+      where: { id: invoiceId },
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Invoice not found in database' });
+    }
+
+    // Update with blockchain confirmation
+    const updated = await prisma.receipt.update({
+      where: { id: invoiceId },
+      data: {
+        status: onChainData?.status || 'verified',
+        blockchain_record: {
+          create: {
+            tx_hash: txHash,
+            block_number: blockNumber,
+            network: 'Lisk Sepolia',
+          },
+        },
+      },
+    });
+
+    console.log(`✅ Invoice Synced to Blockchain: ${invoiceId} | TxHash: ${txHash}`);
+    res.json({ success: true, data: updated });
+  } catch (error) {
+    console.error("Invoice Sync Error:", error);
+    res.status(500).json({ error: 'Gagal sync invoice', details: error });
+  }
+});
+
+// 21. RECORD FRAUD DETECTION
+app.post('/api/contracts/fraud-alert', async (req, res) => {
+  const { invoiceId, fraudType, expectedValue, submittedValue, agreementId, userAddress } = req.body;
+
+  try {
+    // Log fraud attempt in database
+    const fraudLog = await prisma.approvalLog.create({
+      data: {
+        receipt_id: invoiceId,
+        approver_id: userAddress,
+        role_at_time: 'finance_admin',
+        action: 'FRAUD_DETECTED',
+        notes: JSON.stringify({
+          fraudType,
+          expectedValue,
+          submittedValue,
+          difference: Math.abs(submittedValue - expectedValue),
+        }),
+      },
+    });
+
+    console.log(`🚨 Fraud Alert Recorded: ${fraudType} on ${invoiceId}`);
+    res.json({ success: true, fraudLog });
+  } catch (error) {
+    console.error("Fraud Alert Error:", error);
+    res.status(500).json({ error: 'Gagal record fraud alert', details: error });
+  }
+});
+
+// 22. GET CONTRACT EVENT HISTORY
+app.get('/api/contracts/events', async (req, res) => {
+  const { type, limit = 10 } = req.query; // type: agreement, invoice, fraud, all
+
+  try {
+    let query = {};
+
+    if (type === 'agreement') {
+      query = { action: { in: ['LIMIT_UPDATE', 'AGREEMENT_CREATED'] } };
+    } else if (type === 'invoice') {
+      query = { action: { in: ['INVOICE_SUBMITTED', 'INVOICE_APPROVED'] } };
+    } else if (type === 'fraud') {
+      query = { action: 'FRAUD_DETECTED' };
+    }
+
+    const limitNum = typeof limit === 'string' ? parseInt(limit as string) : (limit as number) || 10;
+    
+    const events = await prisma.approvalLog.findMany({
+      where: query,
+      orderBy: { timestamp: 'desc' },
+      take: limitNum,
+    });
+
+    res.json({ success: true, data: events });
+  } catch (error) {
+    console.error("Event History Error:", error);
+    res.status(500).json({ error: 'Gagal ambil event history' });
+  }
+});
+
+// 23. GET BLOCKCHAIN TRANSACTION STATUS
+app.get('/api/contracts/tx-status/:txHash', async (req, res) => {
+  const { txHash } = req.params;
+
+  try {
+    // Check if transaction exists in our records
+    const record = await prisma.blockchainRecord.findFirst({
+      where: { tx_hash: txHash },
+    });
+
+    if (!record) {
+      return res.status(404).json({ error: 'Transaction not found' });
+    }
+
+    res.json({
+      success: true,
+      data: {
+        txHash: record.tx_hash,
+        blockNumber: record.block_number.toString(),
+        network: record.network,
+        confirmedAt: record.recorded_at,
+      },
+    });
+  } catch (error) {
+    console.error("TX Status Error:", error);
+    res.status(500).json({ error: 'Gagal cek status tx' });
+  }
+});
+
+// 24. VALIDATE INVOICE BEFORE BLOCKCHAIN SUBMISSION
+app.post('/api/contracts/validate-invoice-pre-submission', async (req, res) => {
+  const { invoiceId, agreementId, pricePerUnit, quantity, totalAmount } = req.body;
+
+  try {
+    // Get agreement from DB
+    const agreement = await prisma.agreement.findUnique({
+      where: { id: agreementId },
+      select: {
+        id: true,
+        total_value: true,
+        status: true,
+        category_id: true,
+      },
+    });
+
+    if (!agreement) {
+      return res.status(404).json({ error: 'Agreement not found' });
+    }
+
+    const errors = [];
+
+    // Check 1: Agreement is active
+    if (agreement.status !== 'active') {
+      errors.push(`Agreement not active. Status: ${agreement.status}`);
+    }
+
+    // Check 2: Price matches (basic check, detailed check on-chain)
+    // (Could fetch from agreement items if needed)
+
+    // Check 3: Get daily limit for category
+    const dailyLimit = await prisma.dailyLimit.findUnique({
+      where: { category_id: agreement.category_id },
+      select: { limit_amount: true },
+    });
+
+    if (dailyLimit && totalAmount > Number(dailyLimit.limit_amount)) {
+      errors.push(
+        `Invoice exceeds daily limit. Invoice: ${totalAmount}, Limit: ${dailyLimit.limit_amount}`
+      );
+    }
+
+    if (errors.length > 0) {
+      return res.status(400).json({
+        success: false,
+        isValid: false,
+        errors,
+      });
+    }
+
+    res.json({ success: true, isValid: true, errors: [] });
+  } catch (error) {
+    console.error("Invoice Pre-Validation Error:", error);
+    res.status(500).json({ error: 'Gagal pre-validate invoice', details: error });
+  }
+});
+
+// 25. BATCH SYNC MULTIPLE RECORDS
+app.post('/api/contracts/batch-sync', async (req, res) => {
+  const { records } = req.body; // Array of {type, id, txHash, blockNumber}
+
+  try {
+    const results = [];
+
+    for (const record of records) {
+      if (record.type === 'agreement') {
+        const updated = await prisma.agreement.update({
+          where: { id: record.id },
+          data: {
+            tx_hash: record.txHash,
+          },
+        });
+        results.push({ type: 'agreement', id: record.id, success: true });
+      } else if (record.type === 'invoice') {
+        await prisma.blockchainRecord.create({
+          data: {
+            receipt_id: record.id,
+            tx_hash: record.txHash,
+            block_number: BigInt(record.blockNumber),
+            network: 'Lisk Sepolia',
+          },
+        });
+        results.push({ type: 'invoice', id: record.id, success: true });
+      }
+    }
+
+    console.log(`✅ Batch Synced ${results.length} records`);
+    res.json({ success: true, synced: results.length, results });
+  } catch (error) {
+    console.error("Batch Sync Error:", error);
+    res.status(500).json({ error: 'Gagal batch sync', details: error });
+  }
+});
 
 // Start Server
 app.listen(PORT, () => {

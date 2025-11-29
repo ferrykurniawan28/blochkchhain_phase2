@@ -5,6 +5,7 @@ import gsap from "gsap"; // Tetap import untuk animasi simple
 import { ethers } from "ethers";
 import { apiService } from "../services/api";
 import { useNotify } from "../context/NotificationSystem";
+import { useBlockchainIntegration } from "../hooks/useBlockchainIntegration"; // 🔗 BLOCKCHAIN
 import { useWeb3 } from "../context/Web3Context";
 
 // 🔑 CONFIGURATION
@@ -43,6 +44,7 @@ const UploadReceipt = () => {
   const navigate = useNavigate();
   const notify = useNotify();
   const { contracts, account } = useWeb3();
+  const { submitInvoice: submitInvoiceOnChain, txHash, txConfirmed } = useBlockchainIntegration(); // 🔗 BLOCKCHAIN
   const containerRef = useRef();
 
   // DATA REAL
@@ -340,7 +342,7 @@ const UploadReceipt = () => {
 
   const handleSubmit = async () => {
     if (!account) { notify.error("Wallet Not Connected"); return; }
-    if (!contracts.invoiceVerification) { notify.error("Blockchain Not Ready"); return; }
+    if (!submitInvoiceOnChain) { notify.error("Blockchain Not Ready"); return; }
 
     setIsSubmitting(true);
     try {
@@ -348,24 +350,31 @@ const UploadReceipt = () => {
         const totalQty = formData.items.reduce((acc, i) => acc + i.quantity, 0);
         const invoiceId = `INV-${Date.now()}`;
         
-        notify.info("Initiating Transaction", "Please confirm in your wallet...");
+        notify.info("Creating Invoice on Blockchain", "Please confirm in your wallet...");
         
-        const tx = await contracts.invoiceVerification.submitInvoice(
-            invoiceId,
-            selectedAgreement,
-            formData.invoiceNumber,
-            Math.floor(new Date(formData.date).getTime() / 1000),
-            Math.floor(Date.now() / 1000),
-            totalQty,
-            invoiceTotal,
-            1,
-            "QmIPFSMock", "QmDeliveryMock", []
-        );
+        // 🔗 SUBMIT TO BLOCKCHAIN FIRST
+        const blockchainResult = await submitInvoiceOnChain({
+          invoiceId: invoiceId,
+          agreementId: selectedAgreement,
+          invoiceNumber: formData.invoiceNumber,
+          invoiceDate: new Date(formData.date).getTime() / 1000,
+          submissionDate: Math.floor(Date.now() / 1000),
+          quantity: totalQty,
+          amount: invoiceTotal,
+          items: formData.items,
+          taxAmount: formData.taxAmount,
+          isProcurement: 1, // Default 1 for procurement
+          ipfsHash: "QmMockIPFS", // Mock IPFS for now
+          deliveryProof: "QmDeliveryMock"
+        });
+
+        if (!blockchainResult.success) {
+          throw new Error(blockchainResult.error || "Blockchain submission failed");
+        }
 
         notify.info("Mining Transaction", "Waiting for block confirmation...");
-        await tx.wait();
 
-        // Sync DB
+        // 🔗 SYNC TO DATABASE
         const status = validationResults?.dailyLimit.needsCFO ? 'needs_cfo' : 'verified';
         const payload = {
             vendorName: formData.vendor,
@@ -377,17 +386,22 @@ const UploadReceipt = () => {
             agreementId: selectedAgreement, 
             userId: "9b4a727a-31ec-488a-9b5f-3a9c5a04fa22", // Mock User
             status: status,
-            txHash: tx.hash
+            txHash: blockchainResult.txHash // 🔗 BLOCKCHAIN TX HASH
         };
 
         await apiService.submitReceipt(payload);
 
+        notify.success(
+          "Invoice Minted to Blockchain! 🚀", 
+          `TX: ${blockchainResult.txHash.substring(0, 10)}... • Explorer: lisk-sepolia.blockscout.com`
+        );
+
         if (status === 'verified') {
-            notify.success("Minted & Verified", `Hash: ${tx.hash.substring(0, 10)}...`);
+            notify.success("Auto-Verified", `Invoice has been auto-approved by the system.`);
         } else {
-            notify.warning("Submitted for Approval", "Transaction recorded but flagged for CFO.");
+            notify.warning("Flagged for CFO", "Transaction recorded but requires CFO approval due to limit exceeded.");
         }
-        setTimeout(() => navigate("/dashboard"), 2000);
+        setTimeout(() => navigate("/dashboard"), 3000);
 
     } catch (error) {
         console.error("Submission Error:", error);

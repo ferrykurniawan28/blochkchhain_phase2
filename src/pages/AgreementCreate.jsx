@@ -6,6 +6,8 @@ import Card from "../components/common/Card";
 import Button from "../components/common/Button";
 import Badge from "../components/common/Badge";
 import { apiService } from "../services/api"; // IMPORT API SERVICE
+import { useBlockchainIntegration } from "../hooks/useBlockchainIntegration"; // 🔗 BLOCKCHAIN
+import { useNotify } from "../context/NotificationSystem"; // 🔔 NOTIFICATIONS
 
 const formatCurrency = (num) => {
   return new Intl.NumberFormat("id-ID", {
@@ -28,9 +30,13 @@ const parseNumber = (str) => {
 const AgreementCreate = () => {
   const navigate = useNavigate();
   const pageRef = useRef(null);
+  const notify = useNotify(); // 🔔 NOTIFICATIONS
+  const { createAgreement: createAgreementOnChain, isLoading: isBlockchainLoading, txHash, txConfirmed } = useBlockchainIntegration(); // 🔗 BLOCKCHAIN
+  
   const [step, setStep] = useState(1); // 1: Form, 2: Review, 3: Success
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generatedAgreement, setGeneratedAgreement] = useState(null);
+  const [blockchainTxData, setBlockchainTxData] = useState(null); // 🔗 BLOCKCHAIN TX DATA
 
   // DATA MASTER DARI DB
   const [dbVendors, setDbVendors] = useState([]);
@@ -239,15 +245,46 @@ const AgreementCreate = () => {
         createdBy: "9b4a727a-31ec-488a-9b5f-3a9c5a04fa22" 
       };
 
-      // 2. Call API
+      // 2. Call API - CREATE IN DATABASE FIRST
+      notify.info("Creating Agreement", "Storing in database...");
       const result = await apiService.createAgreement(payload);
+      const agreementId = result.data.id;
 
-      // 3. Update State Success
+      // 3. CREATE ON BLOCKCHAIN 🔗
+      notify.info("Minting on Blockchain", "Please confirm transaction in wallet...");
+      const blockchainResult = await createAgreementOnChain({
+        agreementId: agreementId,
+        vendorAddress: "0x" + (Math.random().toString(16) + "000000000000000000000000000000000000000000").substring(2, 42), // Mock vendor address
+        vendorName: getVendorName(formData.vendor),
+        category: getCategoryName(formData.category),
+        totalValue: totalAmount,
+        totalQuantity: totalQuantity,
+        items: formData.items,
+        contractPeriod: formData.contractPeriod,
+        paymentTerms: formData.paymentTerms
+      });
+
+      if (!blockchainResult.success) {
+        throw new Error(blockchainResult.error || "Blockchain transaction failed");
+      }
+
+      // 4. SYNC BLOCKCHAIN TX TO BACKEND 🔗
+      notify.info("Syncing Transaction", "Recording blockchain data...");
+      await apiService.submitAction({
+        id: agreementId,
+        type: 'agreement',
+        action: 'create',
+        txHash: blockchainResult.txHash,
+        blockchainConfirmed: true,
+        status: 'pending-vendor'
+      });
+
+      // 5. UPDATE STATE SUCCESS
       const agreement = {
-        id: result.data.id, // ID asli dari DB (AGR-2025-...)
+        id: agreementId,
         ...formData,
-        vendor: getVendorName(formData.vendor), // Tampilkan nama, bukan ID
-        category: getCategoryName(formData.category), // Tampilkan nama, bukan ID
+        vendor: getVendorName(formData.vendor),
+        category: getCategoryName(formData.category),
         totalAmount,
         totalQuantity,
         status: "Waiting Vendor Approval",
@@ -256,11 +293,19 @@ const AgreementCreate = () => {
       };
 
       setGeneratedAgreement(agreement);
+      setBlockchainTxData({
+        txHash: blockchainResult.txHash,
+        confirmed: true,
+        explorerUrl: `https://lisk-sepolia.blockscout.com/tx/${blockchainResult.txHash}`
+      });
+
+      notify.success("Agreement Created!", `Agreement ${agreementId} minted to blockchain`);
       setIsSubmitting(false);
       setStep(3);
 
     } catch (error) {
-      alert("Error: " + error.message);
+      console.error("Submission Error:", error);
+      notify.error("Error Creating Agreement", error.message || "Something went wrong");
       setIsSubmitting(false);
     }
   };
@@ -1009,17 +1054,37 @@ const AgreementCreate = () => {
                 ✓
               </div>
               <h2 className="text-3xl font-bold text-white mb-2">
-                Agreement Draft Created!
+                Agreement Minted to Blockchain! 🚀
               </h2>
               <p className="text-slate-400 mb-6">
-                Your purchase agreement has been submitted for vendor approval.
+                Your purchase agreement has been created and submitted for vendor approval.
               </p>
 
-              <div className="inline-flex items-center gap-3 bg-slate-900/50 border border-white/10 rounded-xl px-6 py-3">
-                <span className="text-sm text-slate-400">Agreement ID:</span>
-                <span className="text-xl font-bold font-mono text-cyan-400">
-                  {generatedAgreement.id}
-                </span>
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-3 bg-slate-900/50 border border-white/10 rounded-xl px-6 py-3">
+                  <span className="text-sm text-slate-400">Agreement ID:</span>
+                  <span className="text-xl font-bold font-mono text-cyan-400">
+                    {generatedAgreement.id}
+                  </span>
+                </div>
+
+                {blockchainTxData && (
+                  <div className="inline-flex flex-col items-start gap-2 bg-gradient-to-r from-emerald-900/20 to-cyan-900/20 border border-emerald-500/30 rounded-xl px-6 py-4 w-full">
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className="text-emerald-400 text-lg">✓</span>
+                      <span className="text-sm font-bold text-emerald-400">Blockchain Transaction Confirmed</span>
+                    </div>
+                    <div className="text-xs text-slate-400 font-mono break-all">{blockchainTxData.txHash}</div>
+                    <a 
+                      href={blockchainTxData.explorerUrl} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="text-xs text-cyan-400 hover:text-cyan-300 mt-2 flex items-center gap-1"
+                    >
+                      View on Block Explorer ↗
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1033,8 +1098,7 @@ const AgreementCreate = () => {
                   <div>
                     <div className="text-white font-medium">Vendor Review</div>
                     <div className="text-slate-400 text-xs">
-                      Vendor will be notified to review and approve this
-                      agreement
+                      Vendor will be notified to review and approve this agreement on the blockchain
                     </div>
                   </div>
                 </div>
@@ -1046,7 +1110,7 @@ const AgreementCreate = () => {
                   <div>
                     <div className="text-white font-medium">CFO Approval</div>
                     <div className="text-slate-400 text-xs">
-                      After vendor approval, CFO will give final approval
+                      After vendor approval, CFO will give final approval and execute contract
                     </div>
                   </div>
                 </div>
@@ -1056,11 +1120,9 @@ const AgreementCreate = () => {
                     3
                   </div>
                   <div>
-                    <div className="text-white font-medium">
-                      Smart Contract Created
-                    </div>
+                    <div className="text-white font-medium">Active Contract</div>
                     <div className="text-slate-400 text-xs">
-                      Agreement will be minted to blockchain and become active
+                      Agreement becomes active on blockchain and ready for invoice submissions
                     </div>
                   </div>
                 </div>
@@ -1081,6 +1143,7 @@ const AgreementCreate = () => {
                 onClick={() => {
                   setStep(1);
                   setGeneratedAgreement(null);
+                  setBlockchainTxData(null);
                   setFormData({
                     vendor: "",
                     category: "",

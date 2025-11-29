@@ -11,6 +11,7 @@ export const CONTRACT_ADDRESSES = {
   ZK_INVOICE_VERIFIER: "0x0368cFF5fEdf278915b6F25bea1622e9C76f4B3B",
   INVOICE_VERIFICATION: "0x980e46c1Ec1621a48c7F577e1c5C6A2DBB89CC58", // Enhanced Logic
   HONK_VERIFIER: "0x9E7C8251F45C881D42957042224055d32445805C",
+  SIMPLE_RECEIPT_IMAGES: "0xYourSimpleReceiptImagesAddressHere", // ERC721 NFT for Receipt Images
 };
 
 // Human-Readable ABI (Minimal interfaces to interact with contracts)
@@ -55,7 +56,7 @@ export const BLOCKCHAIN_CONFIG = {
   NETWORK_NAME: "Lisk Sepolia Testnet",
   CHAIN_ID: 4202, // Lisk Sepolia
   RPC_URL: "https://rpc.sepolia-api.lisk.com",
-  EXPLORER_URL: "https://sepolia-blockscout.lisk.com",
+  EXPLORER_URL: "https://lisk-sepolia.blockscout.com",
   CURRENCY: {
     name: "ETH",
     symbol: "ETH",

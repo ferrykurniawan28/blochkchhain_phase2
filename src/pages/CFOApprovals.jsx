@@ -8,12 +8,14 @@ import Badge from "../components/common/Badge";
 import { formatCurrency, formatDate } from "../utils/helpers";
 import { apiService } from "../services/api";
 import { useNotify } from "../context/NotificationSystem";
-import { useWeb3 } from "../context/Web3Context"; // Import Web3
+import { useBlockchainIntegration } from "../hooks/useBlockchainIntegration"; // 🔗 BLOCKCHAIN
+import { useWeb3 } from "../context/Web3Context";
 
 const CFOApprovals = () => {
   const navigate = useNavigate();
   const notify = useNotify();
   const { account } = useWeb3(); // Ambil akun CFO
+  const { cfoApproveAgreement, cfoApproveInvoice, getFraudAlerts, txHash, txConfirmed } = useBlockchainIntegration(); // 🔗 BLOCKCHAIN
   const [searchParams] = useSearchParams();
   const pageRef = useRef(null);
   
@@ -124,34 +126,56 @@ const CFOApprovals = () => {
     setApprovalNote("");
   };
 
-  // 🔥 CORE: APPROVAL LOGIC
+  // 🔥 CORE: APPROVAL LOGIC WITH BLOCKCHAIN
   const confirmAction = async () => {
     if (!account) {
         notify.error("Access Denied", "Please connect CFO wallet first.");
         return;
     }
 
-    setIsProcessing(true); // Start Loading
+    setIsProcessing(true);
     const actionType = modalState.type; // 'approve' or 'reject'
     const status = actionType === 'approve' ? 'verified' : 'rejected';
 
     try {
-        // 1. Update Database (Backend)
+        // 1. BLOCKCHAIN APPROVAL 🔗
+        let blockchainResult = null;
+        
+        if (actionType === 'approve') {
+          notify.info("Processing Approval", "Executing smart contract...");
+          
+          if (modalState.item.type === 'agreement') {
+            blockchainResult = await cfoApproveAgreement(modalState.item.id);
+          } else if (modalState.item.type === 'invoice') {
+            blockchainResult = await cfoApproveInvoice(modalState.item.id, approvalNote || "Approved by CFO");
+          }
+
+          if (!blockchainResult.success) {
+            throw new Error(blockchainResult.error || "Blockchain approval failed");
+          }
+        }
+
+        // 2. UPDATE DATABASE
+        notify.info("Updating Database", "Recording approval...");
         await apiService.submitAction({
             id: modalState.item.id,
             type: modalState.item.type, // 'invoice' or 'agreement'
             action: actionType,
-            status: status, // Kirim status eksplisit
+            status: status,
             note: approvalNote,
             userId: "cfo-user-id-123", // Mock CFO ID
-            role: "cfo"
+            role: "cfo",
+            txHash: blockchainResult?.txHash // 🔗 BLOCKCHAIN TX HASH
         });
 
-        // 2. Notifikasi
+        // 3. NOTIFY
         if (actionType === 'approve') {
+             const txLink = blockchainResult?.txHash 
+               ? `\nTX: ${blockchainResult.txHash.substring(0, 10)}...`
+               : "";
              notify.success(
-                "Audit Completed", 
-                `Item ${modalState.item.id} has been verified and status updated on-chain record.`
+                "Approved on Blockchain!", 
+                `Item ${modalState.item.id} has been approved and recorded.${txLink}`
              );
         } else {
              notify.error("Transaction Rejected", `The item ${modalState.item.id} has been rejected.`);
