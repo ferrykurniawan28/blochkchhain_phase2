@@ -1,3 +1,55 @@
+// src/utils/constants.js
+
+// ==========================================
+// 1. SMART CONTRACT ARCHITECTURE (THE SPINE)
+// ==========================================
+
+export const CONTRACT_ADDRESSES = {
+  DAILY_LIMIT_MANAGER: "0xcFec1FedEb151CEb23c0E1062468Eff28c8C6195",
+  PURCHASE_AGREEMENT_MANAGER: "0x855499Cf21CB94b9Ee3F1b2B7d60457572e7e6c3",
+  FRAUD_DETECTION: "0x734038A097D7E34e74C6d4B38B99FfdD9d6fbb55",
+  ZK_INVOICE_VERIFIER: "0x0368cFF5fEdf278915b6F25bea1622e9C76f4B3B",
+  INVOICE_VERIFICATION: "0x980e46c1Ec1621a48c7F577e1c5C6A2DBB89CC58", // Enhanced Logic
+  HONK_VERIFIER: "0x9E7C8251F45C881D42957042224055d32445805C",
+};
+
+// Human-Readable ABI (Minimal interfaces to interact with contracts)
+export const CONTRACT_ABIS = {
+  DAILY_LIMIT_MANAGER: [
+    "function setCategoryLimit(string categoryName, uint256 dailyLimit)",
+    "function getCurrentDaySpending(string categoryName) view returns (uint256)",
+    "function checkLimitAvailable(string categoryName, uint256 amount) view returns (bool)",
+    "function categoryLimits(string) view returns (string, uint256, uint256, uint256, bool)",
+    "event DailyLimitSet(string category, uint256 limit, address setBy)",
+    "event DailyLimitExceeded(string category, uint256 attemptedAmount, uint256 limit)",
+  ],
+  PURCHASE_AGREEMENT_MANAGER: [
+    "function createAgreementDraft(string agreementId, address vendor, string vendorName, string category, string item, string specs, uint256 price, uint256 qty, uint256 start, uint256 end, string terms, string docHash)",
+    "function cfoApproveAgreement(string agreementId)",
+    "function getAgreementDetails(string agreementId) view returns (tuple(string agreementId, address vendorAddress, string vendorName, string category, string itemName, uint256 pricePerUnit, uint256 totalQuantity, uint256 remainingQuantity, bool isActive, bool cfoApproved))",
+    "function agreementIds(uint256) view returns (string)",
+    "event AgreementCreated(string agreementId, address createdBy)",
+    "event CFOApproved(string agreementId, address cfo)",
+  ],
+  INVOICE_VERIFICATION: [
+    "function submitInvoice(string invoiceId, string agreementId, string invoiceNum, uint256 date, uint256 deliveryDate, uint256 qty, uint256 price, uint256 milestone, string scanHash, string deliveryHash, string[] photoHashes)",
+    "function validateInvoice(string invoiceId) returns (bool, string[])",
+    "function cfoApproveInvoice(string invoiceId, string reason)",
+    "function getInvoiceStatus(string invoiceId) view returns (tuple(string invoiceId, string status, uint256 totalAmount, bool isFraudulent))",
+    "event InvoiceSubmitted(string invoiceId, string agreementId)",
+    "event InvoiceApprovedByCFO(string invoiceId, address cfo)",
+  ],
+  FRAUD_DETECTION: [
+    "function getFraudAlerts() view returns (tuple(uint256 alertId, string invoiceId, address submittedBy, string fraudType, uint256 expectedValue, uint256 submittedValue)[])",
+    "function markAsInvestigated(uint256 alertId, string notes)",
+    "event FraudDetected(uint256 alertId, string invoiceId, address submittedBy, string fraudType)",
+  ],
+};
+
+// ==========================================
+// 2. APP CONFIGURATION
+// ==========================================
+
 // Blockchain Configuration
 export const BLOCKCHAIN_CONFIG = {
   NETWORK_NAME: "Lisk Sepolia Testnet",
@@ -18,16 +70,16 @@ export const FILE_CONFIG = {
   ALLOWED_EXTENSIONS: ["pdf", "jpg", "jpeg", "png"],
 };
 
-// Receipt Categories
+// Receipt Categories (Must match Contract Categories)
 export const RECEIPT_CATEGORIES = [
-  { value: "travel", label: "Travel & Transportation" },
-  { value: "meals", label: "Meals & Entertainment" },
-  { value: "office", label: "Office Supplies" },
-  { value: "equipment", label: "Equipment & Hardware" },
-  { value: "software", label: "Software & Subscriptions" },
-  { value: "marketing", label: "Marketing & Advertising" },
-  { value: "utilities", label: "Utilities & Services" },
-  { value: "other", label: "Other Expenses" },
+  { value: "Electronics", label: "Electronics" },
+  { value: "Office Supplies", label: "Office Supplies" },
+  { value: "Travel", label: "Travel & Transportation" },
+  { value: "Meals", label: "Meals & Entertainment" },
+  { value: "Software", label: "Software & Subscriptions" },
+  { value: "Marketing", label: "Marketing & Advertising" },
+  { value: "Utilities", label: "Utilities & Services" },
+  { value: "Other", label: "Other Expenses" },
 ];
 
 // Processing Steps
@@ -139,7 +191,7 @@ export const USER_ROLES = [
   },
 ];
 
-// API Endpoints (Placeholder)
+// API Endpoints
 export const API_ENDPOINTS = {
   UPLOAD_RECEIPT: "/api/receipts/upload",
   GET_RECEIPT: "/api/receipts/:id",
@@ -163,6 +215,9 @@ export const TOAST_MESSAGES = {
   UPLOAD_ERROR: "Failed to upload receipt",
   PROCESSING_ERROR: "Error processing receipt",
   COPY_SUCCESS: "Copied to clipboard",
+  TX_PENDING: "Transaction pending...",
+  TX_SUCCESS: "Transaction successful!",
+  TX_FAILED: "Transaction failed",
 };
 
 // Local Storage Keys
@@ -224,6 +279,8 @@ export const HOW_IT_WORKS_STEPS = [
 ];
 
 export default {
+  CONTRACT_ADDRESSES,
+  CONTRACT_ABIS,
   BLOCKCHAIN_CONFIG,
   FILE_CONFIG,
   RECEIPT_CATEGORIES,

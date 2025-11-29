@@ -1,6 +1,12 @@
+// src/context/Web3Context.jsx
 import { createContext, useContext, useState, useEffect } from "react";
 import { ethers } from "ethers";
-import { BLOCKCHAIN_CONFIG, STORAGE_KEYS } from "../utils/constants";
+import { 
+  BLOCKCHAIN_CONFIG, 
+  STORAGE_KEYS, 
+  CONTRACT_ADDRESSES, 
+  CONTRACT_ABIS 
+} from "../utils/constants";
 
 const Web3Context = createContext();
 
@@ -20,12 +26,20 @@ export const Web3Provider = ({ children }) => {
   const [isConnecting, setIsConnecting] = useState(false);
   const [error, setError] = useState(null);
   const [userRole, setUserRole] = useState(null);
+  
+  // New State for Contracts
+  const [contracts, setContracts] = useState({
+    dailyLimitManager: null,
+    purchaseAgreementManager: null,
+    invoiceVerification: null,
+    fraudDetection: null,
+    zkVerifier: null
+  });
 
   // Check if wallet is already connected on mount
   useEffect(() => {
     checkConnection();
 
-    // Listen for account changes
     if (window.ethereum) {
       window.ethereum.on("accountsChanged", handleAccountsChanged);
       window.ethereum.on("chainChanged", handleChainChanged);
@@ -33,10 +47,7 @@ export const Web3Provider = ({ children }) => {
 
     return () => {
       if (window.ethereum) {
-        window.ethereum.removeListener(
-          "accountsChanged",
-          handleAccountsChanged
-        );
+        window.ethereum.removeListener("accountsChanged", handleAccountsChanged);
         window.ethereum.removeListener("chainChanged", handleChainChanged);
       }
     };
@@ -49,6 +60,50 @@ export const Web3Provider = ({ children }) => {
       setUserRole(savedRole);
     }
   }, []);
+
+  // Helper: Initialize Contract Instances
+  const initializeContracts = (signerOrProvider) => {
+    try {
+      if (!signerOrProvider) return;
+
+      const dailyLimitManager = new ethers.Contract(
+        CONTRACT_ADDRESSES.DAILY_LIMIT_MANAGER,
+        CONTRACT_ABIS.DAILY_LIMIT_MANAGER,
+        signerOrProvider
+      );
+
+      const purchaseAgreementManager = new ethers.Contract(
+        CONTRACT_ADDRESSES.PURCHASE_AGREEMENT_MANAGER,
+        CONTRACT_ABIS.PURCHASE_AGREEMENT_MANAGER,
+        signerOrProvider
+      );
+
+      const invoiceVerification = new ethers.Contract(
+        CONTRACT_ADDRESSES.INVOICE_VERIFICATION,
+        CONTRACT_ABIS.INVOICE_VERIFICATION,
+        signerOrProvider
+      );
+
+      const fraudDetection = new ethers.Contract(
+        CONTRACT_ADDRESSES.FRAUD_DETECTION,
+        CONTRACT_ABIS.FRAUD_DETECTION,
+        signerOrProvider
+      );
+
+      // Note: Add ZK/Honk verifiers here when ABIs are ready
+      
+      setContracts({
+        dailyLimitManager,
+        purchaseAgreementManager,
+        invoiceVerification,
+        fraudDetection,
+      });
+
+      console.log("Contracts Initialized Successfully");
+    } catch (err) {
+      console.error("Failed to initialize contracts:", err);
+    }
+  };
 
   const checkConnection = async () => {
     if (!window.ethereum) return;
@@ -67,6 +122,9 @@ export const Web3Provider = ({ children }) => {
         setProvider(provider);
         setSigner(signer);
         setChainId(network.chainId);
+        
+        // Initialize Contracts with Signer
+        initializeContracts(signer);
       }
     } catch (err) {
       console.error("Error checking connection:", err);
@@ -79,26 +137,13 @@ export const Web3Provider = ({ children }) => {
     } else {
       setAccount(accounts[0]);
       localStorage.setItem(STORAGE_KEYS.WALLET_ADDRESS, accounts[0]);
+      // Re-initialize might be needed if signer changes, typically handled by page reload on chain change
+      window.location.reload(); 
     }
   };
 
   const handleChainChanged = () => {
     window.location.reload();
-  };
-  const getEthereumProvider = () => {
-    if (!window.ethereum) return null;
-
-    // Jika ada beberapa provider (EIP-6963 conflict handling sederhana)
-    if (window.ethereum.providers) {
-      // Cari provider yang benar-benar MetaMask
-      const metamaskProvider = window.ethereum.providers.find(
-        (provider) => provider.isMetaMask
-      );
-      if (metamaskProvider) return metamaskProvider;
-    }
-
-    // Fallback ke default
-    return window.ethereum;
   };
 
   const connectWallet = async (walletType = "metamask") => {
@@ -110,27 +155,18 @@ export const Web3Provider = ({ children }) => {
         throw new Error("MetaMask is not installed");
       }
 
-      // Check if MetaMask is unlocked
-      const permissions = await window.ethereum.request({
-        method: "wallet_getPermissions",
-      });
-
-      // Request account access
       const accounts = await window.ethereum.request({
         method: "eth_requestAccounts",
       });
 
       if (!accounts || accounts.length === 0) {
-        throw new Error(
-          "No accounts found. Please create an account in MetaMask."
-        );
+        throw new Error("No accounts found.");
       }
 
       const provider = new ethers.providers.Web3Provider(window.ethereum);
       const signer = provider.getSigner();
       const network = await provider.getNetwork();
 
-      // Check if on correct network
       if (network.chainId !== BLOCKCHAIN_CONFIG.CHAIN_ID) {
         try {
           await switchNetwork();
@@ -143,26 +179,18 @@ export const Web3Provider = ({ children }) => {
       setProvider(provider);
       setSigner(signer);
       setChainId(network.chainId);
-
       localStorage.setItem(STORAGE_KEYS.WALLET_ADDRESS, accounts[0]);
+
+      // CRITICAL: Initialize contracts immediately after connection
+      initializeContracts(signer);
 
       return { success: true, account: accounts[0] };
     } catch (err) {
       console.error("Error connecting wallet:", err);
-
-      // Better error messages
       let errorMessage = err.message;
       if (err.code === 4001) {
-        errorMessage =
-          "Connection request was rejected. Please try again and approve the connection.";
-      } else if (err.code === -32002) {
-        errorMessage =
-          "Connection request is already pending. Please check your MetaMask extension.";
-      } else if (err.message.includes("wallet must has at least one account")) {
-        errorMessage =
-          "Please unlock your MetaMask wallet and ensure you have at least one account.";
-      }
-
+        errorMessage = "Connection request was rejected.";
+      } 
       setError(errorMessage);
       return { success: false, error: errorMessage };
     } finally {
@@ -174,12 +202,9 @@ export const Web3Provider = ({ children }) => {
     try {
       await window.ethereum.request({
         method: "wallet_switchEthereumChain",
-        params: [
-          { chainId: ethers.utils.hexValue(BLOCKCHAIN_CONFIG.CHAIN_ID) },
-        ],
+        params: [{ chainId: ethers.utils.hexValue(BLOCKCHAIN_CONFIG.CHAIN_ID) }],
       });
     } catch (switchError) {
-      // Chain not added to wallet
       if (switchError.code === 4902) {
         await addNetwork();
       } else {
@@ -213,6 +238,13 @@ export const Web3Provider = ({ children }) => {
     setSigner(null);
     setChainId(null);
     setUserRole(null);
+    setContracts({
+      dailyLimitManager: null,
+      purchaseAgreementManager: null,
+      invoiceVerification: null,
+      fraudDetection: null,
+      zkVerifier: null
+    });
     localStorage.removeItem(STORAGE_KEYS.WALLET_ADDRESS);
     localStorage.removeItem(STORAGE_KEYS.USER_ROLE);
   };
@@ -227,6 +259,7 @@ export const Web3Provider = ({ children }) => {
     provider,
     signer,
     chainId,
+    contracts, // EXPOSED CONTRACTS
     isConnecting,
     error,
     userRole,
