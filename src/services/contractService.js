@@ -17,6 +17,13 @@ class ContractService {
 
   async setDailyLimit(categoryName, limitAmount) {
     try {
+      if (!this.contracts.dailyLimitManager) {
+        throw new Error("DailyLimitManager contract not initialized. Please check contract address in constants.js");
+      }
+      if (!this.signer) {
+        throw new Error("Signer not available. Please connect wallet.");
+      }
+
       const tx = await this.contracts.dailyLimitManager
         .connect(this.signer)
         .setCategoryLimit(categoryName, limitAmount);
@@ -32,6 +39,9 @@ class ContractService {
 
   async checkCategoryLimit(categoryName, amount) {
     try {
+      if (!this.contracts.dailyLimitManager) {
+        throw new Error("DailyLimitManager contract not initialized");
+      }
       const isAvailable = await this.contracts.dailyLimitManager.checkLimitAvailable(
         categoryName,
         amount
@@ -45,8 +55,14 @@ class ContractService {
 
   async getCurrentSpending(categoryName) {
     try {
+      if (!this.contracts.dailyLimitManager) {
+        throw new Error("DailyLimitManager contract not initialized");
+      }
       const spending = await this.contracts.dailyLimitManager.getCurrentDaySpending(categoryName);
-      return { success: true, amount: spending.toString() };
+      return { 
+        success: true, 
+        amount: spending.toString ? spending.toString() : String(spending)
+      };
     } catch (error) {
       console.error("❌ Error getting current spending:", error);
       return { success: false, error: error.message };
@@ -254,6 +270,20 @@ class ContractService {
       };
     } catch (error) {
       console.error("❌ Error validating invoice:", error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  async validateInvoiceOnChain(invoiceId) {
+    try {
+      const result = await this.contracts.invoiceVerification.validateInvoice(invoiceId);
+      return {
+        success: true,
+        isValid: result[0],
+        errors: result[1],
+      };
+    } catch (error) {
+      console.error("❌ Error validating invoice on-chain:", error);
       return { success: false, error: error.message };
     }
   }

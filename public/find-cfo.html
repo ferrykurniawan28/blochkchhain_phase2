@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find CFO Wallet Address - Lisk Sepolia</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 800px;
+            width: 100%;
+            padding: 40px;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        .step {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            border-radius: 4px;
+        }
+        .step h3 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        .step p {
+            color: #555;
+            line-height: 1.6;
+            margin-bottom: 10px;
+        }
+        .step code {
+            background: white;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            color: #d63384;
+            font-size: 13px;
+        }
+        .address {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 15px 0;
+            font-family: 'Courier New', monospace;
+            word-break: break-all;
+            border: 1px solid #ffc107;
+        }
+        .link-button {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 6px;
+            text-decoration: none;
+            margin: 10px 0;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .link-button:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+        .link-button.danger {
+            background: #dc3545;
+        }
+        .link-button.danger:hover {
+            background: #c82333;
+        }
+        .link-button.success {
+            background: #28a745;
+        }
+        .link-button.success:hover {
+            background: #218838;
+        }
+        .warning {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            color: #856404;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+        }
+        .error {
+            background: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+        }
+        .success-box {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+        }
+        .contracts-list {
+            margin: 20px 0;
+        }
+        .contract-item {
+            background: white;
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .contract-name {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        .contract-address {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: #666;
+            word-break: break-all;
+        }
+        .current-wallet {
+            background: #f8d7da;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 20px 0;
+            border: 1px solid #f5c6cb;
+        }
+        .wallet-label {
+            color: #721c24;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        .wallet-address {
+            font-family: 'Courier New', monospace;
+            color: #721c24;
+            word-break: break-all;
+            font-size: 14px;
+        }
+        .action-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        footer {
+            text-align: center;
+            margin-top: 30px;
+            color: #666;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 Find Your CFO Wallet Address</h1>
+        <p class="subtitle">Step-by-step guide to find the CFO wallet that can execute contract functions</p>
+
+        <div class="error">
+            <strong>❌ Problem:</strong> Your current wallet does NOT have CFO permissions!
+            <div class="current-wallet" style="margin-top: 10px;">
+                <div class="wallet-label">Your Wallet:</div>
+                <div class="wallet-address">0x745ACf2267C21daef4A9A5719363d2ea0cD487e8</div>
+            </div>
+        </div>
+
+        <div class="warning">
+            <strong>⚠️ All write operations require CFO wallet:</strong>
+            <ul style="margin-top: 10px; margin-left: 20px;">
+                <li>setDailyLimit - REQUIRES CFO</li>
+                <li>cfoApproveAgreement - REQUIRES CFO</li>
+                <li>cfoApproveInvoice - REQUIRES CFO</li>
+                <li>markFraudInvestigated - REQUIRES CFO</li>
+            </ul>
+        </div>
+
+        <div class="step">
+            <h3>Step 1: Open BlockScout</h3>
+            <p>Go to Lisk Sepolia Block Explorer:</p>
+            <a href="https://lisk-sepolia.blockscout.com/address/0xcFec1FedEb151CEb23c0E1062468Eff28c8C6195#read-contract" target="_blank" class="link-button">
+                🔗 Open Daily Limit Manager Contract
+            </a>
+            <p style="margin-top: 10px; font-size: 12px;">Or manually copy & paste this address in BlockScout:</p>
+            <div class="address">0xcFec1FedEb151CEb23c0E1062468Eff28c8C6195</div>
+        </div>
+
+        <div class="step">
+            <h3>Step 2: Navigate to Read Contract</h3>
+            <p>Once you open the link above:</p>
+            <ol style="margin-left: 20px; line-height: 1.8;">
+                <li>Look for the <code>Read Contract</code> tab (next to Write Contract)</li>
+                <li>Click on it to expand the read-only functions</li>
+                <li>Look for the function called <code>cfoAddress</code></li>
+            </ol>
+        </div>
+
+        <div class="step">
+            <h3>Step 3: Call cfoAddress()</h3>
+            <p>In the Read Contract section:</p>
+            <ol style="margin-left: 20px; line-height: 1.8;">
+                <li>Find <code>cfoAddress</code> in the list</li>
+                <li>Click on it to expand</li>
+                <li>Click the <code>Query</code> button</li>
+                <li>The result will show the CFO wallet address ✅</li>
+            </ol>
+        </div>
+
+        <div class="step">
+            <h3>Step 4: Copy the CFO Address</h3>
+            <p>After clicking Query, you'll see a result like:</p>
+            <div class="address" style="background: #e7f3ff; border-color: #0c5aa0;">
+                <strong>Example:</strong> 0x1234567890123456789012345678901234567890
+            </div>
+            <p style="margin-top: 10px;">This is your CFO wallet address! Copy it.</p>
+        </div>
+
+        <div class="step">
+            <h3>Step 5: Switch to CFO Wallet in MetaMask</h3>
+            <p>Now switch to this wallet:</p>
+            <ol style="margin-left: 20px; line-height: 1.8;">
+                <li>Open MetaMask extension</li>
+                <li>Click the account selector (circle icon)</li>
+                <li>If CFO wallet isn't listed:
+                    <ul style="margin-top: 5px; margin-left: 20px;">
+                        <li>Click <code>Add account</code></li>
+                        <li>Import using private key (if you have it)</li>
+                        <li>Or switch to that account if it's in another device</li>
+                    </ul>
+                </li>
+                <li>Select the CFO wallet</li>
+            </ol>
+        </div>
+
+        <div class="success-box">
+            <strong>✅ Ready to Test!</strong>
+            <p style="margin-top: 10px;">Once switched to CFO wallet:</p>
+            <ol style="margin-left: 20px; margin-top: 10px;">
+                <li>Go back to <code>/test/contracts</code></li>
+                <li>Try <code>setDailyLimit("Electronics", "5000")</code></li>
+                <li>Should now work! 🎉</li>
+            </ol>
+        </div>
+
+        <div class="step">
+            <h3>Alternative: Use Read-Only Functions (No CFO Needed)</h3>
+            <p>These functions work with ANY wallet - use them to test while finding CFO:</p>
+            <ul style="margin-left: 20px; margin-top: 10px;">
+                <li>✅ <code>checkCategoryLimit</code></li>
+                <li>✅ <code>getCurrentSpending</code></li>
+                <li>✅ <code>getCategoryInfo</code></li>
+                <li>✅ <code>getAgreementDetails</code></li>
+                <li>✅ <code>getInvoiceStatus</code></li>
+                <li>✅ <code>getFraudAlerts</code></li>
+            </ul>
+        </div>
+
+        <div style="background: #f0f0f0; padding: 20px; border-radius: 6px; margin: 20px 0;">
+            <h3 style="color: #333; margin-bottom: 15px;">All Deployed Contracts:</h3>
+            <div class="contracts-list">
+                <div class="contract-item">
+                    <div>
+                        <div class="contract-name">Daily Limit Manager</div>
+                        <div class="contract-address">0xcFec1FedEb151CEb23c0E1062468Eff28c8C6195</div>
+                    </div>
+                    <a href="https://lisk-sepolia.blockscout.com/address/0xcFec1FedEb151CEb23c0E1062468Eff28c8C6195" target="_blank" class="link-button" style="font-size: 12px;">Open</a>
+                </div>
+                <div class="contract-item">
+                    <div>
+                        <div class="contract-name">Purchase Agreement Manager</div>
+                        <div class="contract-address">0x855499Cf21CB94b9Ee3F1b2B7d60457572e7e6c3</div>
+                    </div>
+                    <a href="https://lisk-sepolia.blockscout.com/address/0x855499Cf21CB94b9Ee3F1b2B7d60457572e7e6c3" target="_blank" class="link-button" style="font-size: 12px;">Open</a>
+                </div>
+                <div class="contract-item">
+                    <div>
+                        <div class="contract-name">Invoice Verification</div>
+                        <div class="contract-address">0x980e46c1Ec1621a48c7F577e1c5C6A2DBB89CC58</div>
+                    </div>
+                    <a href="https://lisk-sepolia.blockscout.com/address/0x980e46c1Ec1621a48c7F577e1c5C6A2DBB89CC58" target="_blank" class="link-button" style="font-size: 12px;">Open</a>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>Need help? Check PERMISSION_AND_SETUP.md or DEPLOYMENT_STATUS.md</p>
+            <p style="margin-top: 10px;">Last updated: December 2024</p>
+        </footer>
+    </div>
+</body>
+</html>

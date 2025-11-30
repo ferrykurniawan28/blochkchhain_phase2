@@ -1,0 +1,34 @@
+🔴 YOUR ERRORS EXPLAINED
+========================
+
+"Only finance team can call this function"
+"execution reverted" (no message)
+"UNPREDICTABLE_GAS_LIMIT"
+
+= Your wallet is NOT on the finance team list
+
+SOLUTION (2 OPTIONS):
+=====================
+
+EASIEST - Run this command:
+------------------------------
+Make sure you have .env file with CFO private key first, then:
+
+  npm install dotenv
+  node setup-finance-team.js
+
+Wait for ✅ SUCCESS message.
+
+OR - Click here:
+------------------------------
+1. Go to: http://localhost:3000/setup-finance.html
+2. Follow the steps
+3. Run the script from terminal
+
+THEN TEST:
+----------
+Go to: http://localhost:3000/test/contracts
+
+Try any write operation. Should work now.
+
+If still fails, open ROOT_CAUSE_FINANCE_TEAM.md for detailed info.

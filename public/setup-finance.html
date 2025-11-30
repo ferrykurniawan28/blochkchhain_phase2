@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Setup Finance Team - Web3 Procurement</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 900px;
+            width: 100%;
+            padding: 40px;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 16px;
+        }
+        .steps {
+            display: grid;
+            gap: 20px;
+        }
+        .step {
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+            transition: all 0.3s ease;
+        }
+        .step:hover {
+            border-color: #667eea;
+            background: #f8f9ff;
+        }
+        .step h2 {
+            color: #667eea;
+            font-size: 18px;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .step-number {
+            background: #667eea;
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+        .step-content {
+            color: #555;
+            line-height: 1.6;
+            margin-bottom: 15px;
+        }
+        .code-block {
+            background: #f5f5f5;
+            border-left: 4px solid #667eea;
+            padding: 12px 16px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            overflow-x: auto;
+            margin: 10px 0;
+            color: #333;
+        }
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+        }
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        .btn-secondary {
+            background: #e0e0e0;
+            color: #333;
+        }
+        .btn-secondary:hover {
+            background: #d0d0d0;
+        }
+        .alert {
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            border-left: 4px solid;
+        }
+        .alert-warning {
+            background: #fff3cd;
+            border-color: #ffc107;
+            color: #856404;
+        }
+        .alert-success {
+            background: #d4edda;
+            border-color: #28a745;
+            color: #155724;
+        }
+        .alert-error {
+            background: #f8d7da;
+            border-color: #dc3545;
+            color: #721c24;
+        }
+        .contract-list {
+            display: grid;
+            gap: 10px;
+            margin: 15px 0;
+        }
+        .contract-item {
+            background: #f9f9f9;
+            border: 1px solid #e0e0e0;
+            padding: 12px;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 12px;
+            word-break: break-all;
+        }
+        .label {
+            color: #667eea;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+        .status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.pending {
+            background: #fff3cd;
+            color: #856404;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .icon {
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⚙️ Setup Finance Team Access</h1>
+        <p class="subtitle">Add your wallet as a finance team member to unlock all contract features</p>
+
+        <div id="alert-container"></div>
+
+        <div class="steps">
+            <!-- STEP 1 -->
+            <div class="step">
+                <h2>
+                    <span class="step-number">1</span>
+                    Prepare CFO Private Key
+                </h2>
+                <div class="step-content">
+                    You need the private key of the wallet that deployed the contracts (CFO wallet).
+                </div>
+                <div class="code-block">
+Create a .env file in project root with:
+PRIVATE_KEY=0x...your_cfo_private_key_here...
+                </div>
+                <div class="button-group">
+                    <button class="btn-primary" onclick="copyExample()">
+                        <span class="icon">📋</span> Copy .env Template
+                    </button>
+                </div>
+            </div>
+
+            <!-- STEP 2 -->
+            <div class="step">
+                <h2>
+                    <span class="step-number">2</span>
+                    Run Setup Script
+                </h2>
+                <div class="step-content">
+                    This script will call addFinanceTeam() on both contracts to add your wallet.
+                </div>
+                <div class="code-block">
+npm install dotenv
+
+node setup-finance-team.js
+                </div>
+                <div class="button-group">
+                    <button class="btn-primary" onclick="runSetupScript()">
+                        <span class="icon">▶️</span> Run Setup
+                    </button>
+                </div>
+                <div id="setup-output"></div>
+            </div>
+
+            <!-- STEP 3 -->
+            <div class="step">
+                <h2>
+                    <span class="step-number">3</span>
+                    Verify Setup
+                </h2>
+                <div class="step-content">
+                    Check if your wallet is now a finance team member using BlockScout.
+                </div>
+                <div class="contract-list">
+                    <div class="label">Contracts to Check:</div>
+                    <div class="contract-item">
+                        <strong>PurchaseAgreementManager</strong><br>
+                        0x855499Cf21CB94b9Ee3F1b2B7d60457572e7e6c3
+                    </div>
+                    <div class="contract-item">
+                        <strong>InvoiceVerification</strong><br>
+                        0x980e46c1Ec1621a48c7F577e1c5C6A2DBB89CC58
+                    </div>
+                </div>
+                <div class="button-group">
+                    <button class="btn-primary" onclick="checkFinanceTeamStatus()">
+                        <span class="icon">✓</span> Check Status
+                    </button>
+                    <button class="btn-secondary" onclick="window.open('https://lisk-sepolia.blockscout.com/address/0x855499Cf21CB94b9Ee3F1b2B7d60457572e7e6c3#read-contract', '_blank')">
+                        <span class="icon">🔗</span> Open BlockScout
+                    </button>
+                </div>
+                <div id="verify-output"></div>
+            </div>
+
+            <!-- STEP 4 -->
+            <div class="step">
+                <h2>
+                    <span class="step-number">4</span>
+                    Test It!
+                </h2>
+                <div class="step-content">
+                    Go to the contract tester and try creating an agreement or submitting an invoice.
+                </div>
+                <div class="button-group">
+                    <button class="btn-primary" onclick="window.open('http://localhost:3000/test/contracts', '_blank')">
+                        <span class="icon">🧪</span> Open Contract Tester
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top: 30px; padding: 15px; background: #f0f0f0; border-radius: 6px; text-align: center; color: #666;">
+            <p style="font-size: 14px;">
+                📚 Need help? Check <strong>QUICK_FIX.txt</strong> for full instructions
+            </p>
+        </div>
+    </div>
+
+    <script>
+        function copyExample() {
+            const env = `# Smart Contract Setup
+PRIVATE_KEY=0x...paste_cfo_private_key_here...
+RPC_URL=https://rpc.sepolia-api.lisk.com`;
+            navigator.clipboard.writeText(env);
+            showAlert('Copied .env template to clipboard!', 'success');
+        }
+
+        async function runSetupScript() {
+            const output = document.getElementById('setup-output');
+            output.innerHTML = '<div class="alert alert-warning">⏳ Running setup script...</div>';
+            
+            try {
+                // This would run the Node script
+                // For now, show instructions
+                output.innerHTML = `
+                    <div class="alert alert-warning">
+                        <strong>Running in terminal:</strong><br>
+                        Open your terminal and run:<br>
+                        <code style="background: #f5f5f5; padding: 8px; display: block; margin-top: 10px; border-radius: 4px;">
+                        node setup-finance-team.js
+                        </code><br>
+                        Then come back and verify the setup.
+                    </div>
+                `;
+            } catch (error) {
+                output.innerHTML = `<div class="alert alert-error">Error: ${error.message}</div>`;
+            }
+        }
+
+        async function checkFinanceTeamStatus() {
+            const output = document.getElementById('verify-output');
+            output.innerHTML = '<div class="alert alert-warning">⏳ Checking status...</div>';
+            
+            try {
+                // Would check actual wallet address on-chain
+                output.innerHTML = `
+                    <div class="alert alert-warning">
+                        <strong>Manual Check:</strong><br>
+                        1. Open: <a href="https://lisk-sepolia.blockscout.com/address/0x855499Cf21CB94b9Ee3F1b2B7d60457572e7e6c3#read-contract" target="_blank">BlockScout - PurchaseAgreementManager</a><br>
+                        2. Go to <strong>Read Contract</strong> tab<br>
+                        3. Find <strong>isFinanceTeam</strong> function<br>
+                        4. Enter your wallet: <code>0x745ACf2267C21daef4A9A5719363d2ea0cD487e8</code><br>
+                        5. Click "Query"<br>
+                        6. If result is <strong>true</strong>, you're all set! ✅
+                    </div>
+                `;
+            } catch (error) {
+                output.innerHTML = `<div class="alert alert-error">Error: ${error.message}</div>`;
+            }
+        }
+
+        function showAlert(message, type = 'info') {
+            const container = document.getElementById('alert-container');
+            const alertEl = document.createElement('div');
+            alertEl.className = `alert alert-${type}`;
+            alertEl.textContent = message;
+            container.appendChild(alertEl);
+            
+            setTimeout(() => alertEl.remove(), 5000);
+        }
+    </script>
+</body>
+</html>

@@ -23,9 +23,80 @@ export const useBlockchainIntegration = () => {
     }
   }, [contracts, signer, isConnected]);
 
-  // Create Agreement
+  // ============ DAILY LIMIT METHODS ============
+  
+  const setDailyLimit = useCallback(
+    async (categoryName, limitAmount) => {
+      if (!contractService) {
+        const err = "Contract service not initialized";
+        setError(err);
+        return { success: false, error: err };
+      }
+      try {
+        setIsLoading(true);
+        setError(null);
+        const result = await contractService.setDailyLimit(categoryName, limitAmount);
+        return result;
+      } catch (err) {
+        const errorMsg = parseContractError(err);
+        setError(errorMsg);
+        return { success: false, error: errorMsg };
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [contractService]
+  );
+
+  const checkCategoryLimit = useCallback(
+    async (categoryName, amount) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        const result = await contractService.checkCategoryLimit(categoryName, amount);
+        return result;
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService]
+  );
+
+  const getCurrentSpending = useCallback(
+    async (categoryName) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        const result = await contractService.getCurrentSpending(categoryName);
+        return result;
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService]
+  );
+
+  const getCategoryInfo = useCallback(
+    async (categoryName) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        const result = await contractService.getCategoryInfo(categoryName);
+        return result;
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService]
+  );
+
+  // ============ AGREEMENT METHODS ============
+
   const createAgreement = useCallback(
-    async (agreementData) => {
+    async (agreementId, vendorAddress, vendorName, category, itemName, specifications, pricePerUnit, quantity, startDate, endDate, paymentTerms, docHash) => {
       if (!contractService) {
         setError("Contract service not initialized");
         return null;
@@ -35,26 +106,28 @@ export const useBlockchainIntegration = () => {
         setIsLoading(true);
         setError(null);
         setTxHash(null);
-        setTxConfirmed(false);
 
-        console.log("📝 Creating agreement on-chain...", agreementData);
+        const agreementData = {
+          agreementId,
+          vendorAddress: vendorAddress || account,
+          vendorName,
+          category,
+          itemName,
+          specifications,
+          pricePerUnit,
+          totalQuantity: quantity,
+          startDate: Math.floor(startDate),
+          endDate: Math.floor(endDate),
+          paymentTerms,
+          contractDocumentHash: docHash,
+        };
+
+        console.log("📝 Creating agreement on-chain...", agreementId);
         const result = await contractService.createAgreement(agreementData);
 
         if (result.success) {
           setTxHash(result.txHash);
           setTxConfirmed(true);
-          
-          // Sync to backend
-          await fetch("http://localhost:4000/api/contracts/sync-agreement", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              agreementId: agreementData.agreementId,
-              txHash: result.txHash,
-              blockNumber: result.receipt.blockNumber,
-            }),
-          });
-
           return result;
         } else {
           throw new Error(result.error);
@@ -68,10 +141,9 @@ export const useBlockchainIntegration = () => {
         setIsLoading(false);
       }
     },
-    [contractService]
+    [contractService, account]
   );
 
-  // Approve Agreement (as Vendor)
   const approveAgreement = useCallback(
     async (agreementId) => {
       if (!contractService) {
@@ -82,8 +154,6 @@ export const useBlockchainIntegration = () => {
       try {
         setIsLoading(true);
         setError(null);
-        setTxHash(null);
-
         console.log("✅ Approving agreement as vendor...", agreementId);
         const result = await contractService.vendorApproveAgreement(agreementId);
 
@@ -105,7 +175,27 @@ export const useBlockchainIntegration = () => {
     [contractService]
   );
 
-  // CFO Approve Agreement
+  const rejectAgreement = useCallback(
+    async (agreementId, reason) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        setIsLoading(true);
+        const result = await contractService.vendorRejectAgreement(agreementId, reason);
+        setTxHash(result.txHash);
+        return result;
+      } catch (err) {
+        const errorMsg = parseContractError(err);
+        setError(errorMsg);
+        return { success: false, error: errorMsg };
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [contractService]
+  );
+
   const cfoApproveAgreement = useCallback(
     async (agreementId) => {
       if (!contractService) {
@@ -116,8 +206,6 @@ export const useBlockchainIntegration = () => {
       try {
         setIsLoading(true);
         setError(null);
-        setTxHash(null);
-
         console.log("👨‍💼 CFO approving agreement...", agreementId);
         const result = await contractService.cfoApproveAgreement(agreementId);
 
@@ -139,9 +227,40 @@ export const useBlockchainIntegration = () => {
     [contractService]
   );
 
-  // Submit Invoice
+  const getAgreementDetails = useCallback(
+    async (agreementId) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        const result = await contractService.getAgreementDetails(agreementId);
+        return result;
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService]
+  );
+
+  const getAgreementStatus = useCallback(
+    async (agreementId) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        const result = await contractService.getAgreementStatus(agreementId);
+        return result;
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService]
+  );
+
+  // ============ INVOICE METHODS ============
+
   const submitInvoice = useCallback(
-    async (invoiceData) => {
+    async (invoiceId, agreementId, invoiceNumber, invoiceDate, deliveryDate, quantity, pricePerUnit, milestone, scanHash, deliveryHash) => {
       if (!contractService) {
         setError("Contract service not initialized");
         return null;
@@ -150,27 +269,27 @@ export const useBlockchainIntegration = () => {
       try {
         setIsLoading(true);
         setError(null);
-        setTxHash(null);
-        setTxConfirmed(false);
 
-        console.log("📄 Submitting invoice on-chain...", invoiceData);
+        const invoiceData = {
+          invoiceId,
+          agreementId,
+          invoiceNumber,
+          invoiceDate: Math.floor(invoiceDate),
+          deliveryDate: Math.floor(deliveryDate),
+          quantity: parseInt(quantity),
+          pricePerUnit: parseInt(pricePerUnit),
+          milestoneNumber: parseInt(milestone),
+          invoiceScanHash: scanHash,
+          deliveryNoteHash: deliveryHash,
+          photoHashes: [],
+        };
+
+        console.log("📄 Submitting invoice on-chain...", invoiceId);
         const result = await contractService.submitInvoice(invoiceData);
 
         if (result.success) {
           setTxHash(result.txHash);
           setTxConfirmed(true);
-
-          // Sync to backend
-          await fetch("http://localhost:4000/api/contracts/sync-invoice", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              invoiceId: invoiceData.invoiceId,
-              txHash: result.txHash,
-              blockNumber: result.receipt.blockNumber,
-            }),
-          });
-
           return result;
         } else {
           throw new Error(result.error);
@@ -178,6 +297,7 @@ export const useBlockchainIntegration = () => {
       } catch (err) {
         const errorMsg = parseContractError(err);
         setError(errorMsg);
+        console.error("❌ Invoice submission failed:", err);
         return null;
       } finally {
         setIsLoading(false);
@@ -186,126 +306,153 @@ export const useBlockchainIntegration = () => {
     [contractService]
   );
 
-  // CFO Approve Invoice
-  const approveInvoice = useCallback(
-    async (invoiceId, approvalReason) => {
+  const validateInvoice = useCallback(
+    async (invoiceId) => {
       if (!contractService) {
-        setError("Contract service not initialized");
-        return null;
+        return { success: false, error: "Service not initialized" };
       }
-
       try {
-        setIsLoading(true);
-        setError(null);
-        setTxHash(null);
-
-        console.log("✅ CFO approving invoice...", invoiceId);
-        const result = await contractService.cfoApproveInvoice(invoiceId, approvalReason);
-
-        if (result.success) {
-          setTxHash(result.txHash);
-          setTxConfirmed(true);
-          return result;
-        } else {
-          throw new Error(result.error);
-        }
+        const result = await contractService.validateInvoiceOnChain(invoiceId);
+        return result;
       } catch (err) {
-        const errorMsg = parseContractError(err);
-        setError(errorMsg);
-        return null;
-      } finally {
-        setIsLoading(false);
+        return { success: false, error: err.message };
       }
     },
     [contractService]
   );
 
-  // Check Category Limit
-  const checkLimit = useCallback(
-    async (categoryName, amount) => {
-      if (!contractService) {
-        setError("Contract service not initialized");
-        return null;
-      }
-
-      try {
-        const result = await contractService.checkCategoryLimit(categoryName, amount);
-        return result.isAvailable;
-      } catch (err) {
-        console.error("Error checking limit:", err);
-        return null;
-      }
-    },
-    [contractService]
-  );
-
-  // Get Invoice Status
   const getInvoiceStatus = useCallback(
     async (invoiceId) => {
       if (!contractService) {
-        setError("Contract service not initialized");
-        return null;
+        return { success: false, error: "Service not initialized" };
       }
-
       try {
         const result = await contractService.getInvoiceStatus(invoiceId);
-        return result.data;
+        return result;
       } catch (err) {
-        console.error("Error fetching invoice status:", err);
-        return null;
+        return { success: false, error: err.message };
       }
     },
     [contractService]
   );
 
-  // Get Fraud Alerts
-  const getFraudAlerts = useCallback(async () => {
-    if (!contractService) {
-      setError("Contract service not initialized");
-      return null;
-    }
+  // ============ FRAUD METHODS ============
 
-    try {
-      const result = await contractService.getFraudAlerts();
-      return result.data;
-    } catch (err) {
-      console.error("Error fetching fraud alerts:", err);
-      return null;
-    }
-  }, [contractService]);
-
-  // Listen to Events
-  const listenToAgreementEvents = useCallback(
-    (callback) => {
+  const getFraudAlerts = useCallback(
+    async () => {
       if (!contractService) {
-        setError("Contract service not initialized");
-        return;
+        return { success: false, error: "Service not initialized" };
       }
-      contractService.listenToAgreementCreated(callback);
+      try {
+        const result = await contractService.getFraudAlerts();
+        return result;
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
     },
     [contractService]
   );
 
-  const listenToInvoiceEvents = useCallback(
-    (callback) => {
+  const getUserFraudHistory = useCallback(
+    async (userAddress) => {
       if (!contractService) {
-        setError("Contract service not initialized");
-        return;
+        return { success: false, error: "Service not initialized" };
       }
-      contractService.listenToInvoiceSubmitted(callback);
+      try {
+        const result = await contractService.getUserFraudHistory(userAddress || account);
+        return result;
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService, account]
+  );
+
+  const markFraudInvestigated = useCallback(
+    async (alertId, notes) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        const result = await contractService.markFraudAlertAsInvestigated(alertId, notes);
+        setTxHash(result.txHash);
+        return result;
+      } catch (err) {
+        const errorMsg = parseContractError(err);
+        setError(errorMsg);
+        return { success: false, error: errorMsg };
+      }
     },
     [contractService]
   );
 
-  const listenToFraudEvents = useCallback(
-    (callback) => {
+  // ============ NFT METHODS ============
+
+  const storeReceiptImage = useCallback(
+    async (imageCID) => {
       if (!contractService) {
-        setError("Contract service not initialized");
-        return;
+        return { success: false, error: "Service not initialized" };
       }
-      contractService.listenToFraudDetected(callback);
+      try {
+        setIsLoading(true);
+        setError(null);
+        const result = await contractService.storeReceiptImage(imageCID);
+        if (result.success) {
+          setTxHash(result.txHash);
+          setTxConfirmed(true);
+        }
+        return result;
+      } catch (err) {
+        const errorMsg = err.message || "Failed to mint NFT";
+        setError(errorMsg);
+        return { success: false, error: errorMsg };
+      } finally {
+        setIsLoading(false);
+      }
     },
     [contractService]
+  );
+
+  const getReceiptImageCID = useCallback(
+    async (tokenId) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        return await contractService.getReceiptImageCID(tokenId);
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService]
+  );
+
+  const getReceiptNFTMetadata = useCallback(
+    async (tokenId) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        return await contractService.getReceiptNFTMetadata(tokenId);
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService]
+  );
+
+  const getReceiptNFTBalance = useCallback(
+    async (userAddress) => {
+      if (!contractService) {
+        return { success: false, error: "Service not initialized" };
+      }
+      try {
+        return await contractService.getReceiptNFTBalance(userAddress || account);
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    },
+    [contractService, account]
   );
 
   // Cleanup listeners on unmount
@@ -326,100 +473,35 @@ export const useBlockchainIntegration = () => {
     account: account ? shortenAddress(account) : null,
     isConnected,
 
+    // Daily Limit Methods
+    setDailyLimit,
+    checkCategoryLimit,
+    getCurrentSpending,
+    getCategoryInfo,
+
     // Agreement Methods
     createAgreement,
     approveAgreement,
+    rejectAgreement,
     cfoApproveAgreement,
+    getAgreementDetails,
+    getAgreementStatus,
 
     // Invoice Methods
     submitInvoice,
-    approveInvoice,
+    validateInvoice,
     getInvoiceStatus,
-
-    // Limit Methods
-    checkLimit,
 
     // Fraud Methods
     getFraudAlerts,
+    getUserFraudHistory,
+    markFraudInvestigated,
 
-    // NFT Minting Methods 🎭
-    storeReceiptImage: useCallback(
-      async (imageCID) => {
-        if (!contractService) {
-          setError("Contract service not initialized");
-          return { success: false, error: "Service not ready" };
-        }
-        setIsLoading(true);
-        try {
-          const result = await contractService.storeReceiptImage(imageCID);
-          if (result.success) {
-            setTxHash(result.txHash);
-            setTxConfirmed(true);
-          }
-          return result;
-        } catch (err) {
-          const errorMsg = err.message || "Failed to mint NFT";
-          setError(errorMsg);
-          return { success: false, error: errorMsg };
-        } finally {
-          setIsLoading(false);
-        }
-      },
-      [contractService]
-    ),
-
-    getReceiptImageCID: useCallback(
-      async (tokenId) => {
-        if (!contractService) {
-          setError("Contract service not initialized");
-          return { success: false, error: "Service not ready" };
-        }
-        try {
-          return await contractService.getReceiptImageCID(tokenId);
-        } catch (err) {
-          setError(err.message);
-          return { success: false, error: err.message };
-        }
-      },
-      [contractService]
-    ),
-
-    getReceiptNFTMetadata: useCallback(
-      async (tokenId) => {
-        if (!contractService) {
-          setError("Contract service not initialized");
-          return { success: false, error: "Service not ready" };
-        }
-        try {
-          return await contractService.getReceiptNFTMetadata(tokenId);
-        } catch (err) {
-          setError(err.message);
-          return { success: false, error: err.message };
-        }
-      },
-      [contractService]
-    ),
-
-    getReceiptNFTBalance: useCallback(
-      async (address) => {
-        if (!contractService) {
-          setError("Contract service not initialized");
-          return { success: false, error: "Service not ready" };
-        }
-        try {
-          return await contractService.getReceiptNFTBalance(address);
-        } catch (err) {
-          setError(err.message);
-          return { success: false, error: err.message };
-        }
-      },
-      [contractService]
-    ),
-
-    // Event Listeners
-    listenToAgreementEvents,
-    listenToInvoiceEvents,
-    listenToFraudEvents,
+    // NFT Methods
+    storeReceiptImage,
+    getReceiptImageCID,
+    getReceiptNFTMetadata,
+    getReceiptNFTBalance,
 
     // Utils
     clearError: () => setError(null),

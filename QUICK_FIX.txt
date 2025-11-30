@@ -1,0 +1,61 @@
+QUICK FIX - Your Wallet is Not Finance Team
+=====================================================
+
+THE PROBLEM:
+- Contracts require "onlyFinanceTeam" modifier for createAgreement, submitInvoice, etc.
+- Your wallet: 0x745ACf2267C21daef4A9A5719363d2ea0cD487e8 is NOT in the finance team list
+- So all write operations fail with "Only finance team can call this function"
+
+THE SOLUTION - 3 STEPS:
+
+STEP 1: Get the CFO Private Key
+================================
+You need the private key of the wallet that deployed the contracts (CFO wallet).
+This was shown during contract deployment.
+
+If you have it, set it in .env file:
+```
+PRIVATE_KEY=0x...your_cfo_private_key...
+```
+
+STEP 2: Add Your Wallet as Finance Team Member
+================================================
+Run this command:
+```
+node setup-finance-team.js
+```
+
+This will:
+- Use the CFO private key to call addFinanceTeam()
+- Add your wallet (0x745ACf2267C21daef4A9A5719363d2ea0cD487e8) to both:
+  - PurchaseAgreementManager
+  - InvoiceVerification
+
+STEP 3: Test It
+===============
+Go to http://localhost:3000/test/contracts
+Try creating an agreement or submitting an invoice
+
+It should now work!
+
+---
+
+ALTERNATIVE IF YOU DON'T HAVE CFO KEY:
+========================================
+You would need to:
+1. Import the CFO account to MetaMask
+2. Switch to that account
+3. Call the addFinanceTeam() function manually on BlockScout
+
+Contract addresses:
+- PurchaseAgreementManager: 0x855499Cf21CB94b9Ee3F1b2B7d60457572e7e6c3
+- InvoiceVerification: 0x980e46c1Ec1621a48c7F577e1c5C6A2DBB89CC58
+
+Then after adding yourself, switch back to your original wallet.
+
+---
+
+VERIFICATION:
+Check if a wallet is finance team member on BlockScout:
+PurchaseAgreementManager → Read Contract → isFinanceTeam(0x745ACf2267C21daef4A9A5719363d2ea0cD487e8)
+If it returns true, you're good to go!

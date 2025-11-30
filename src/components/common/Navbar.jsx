@@ -137,6 +137,21 @@ const Navbar = () => {
                 </Link>
               </>
             )}
+
+            {/* Testing Button - Always visible when connected */}
+            {isConnected && (
+              <Link
+                to="/test/contracts"
+                className={cn(
+                  "text-sm font-medium transition-colors px-3 py-1 rounded border",
+                  isActive("/test/contracts")
+                    ? "border-secondary-400 text-secondary-400 bg-secondary-400/10"
+                    : "border-neutral-600 text-neutral-300 hover:border-secondary-400 hover:text-secondary-400"
+                )}
+              >
+                🧪 Test
+              </Link>
+            )}
           </div>
 
           {/* Connect Wallet / Account */}
@@ -210,6 +225,17 @@ const Navbar = () => {
                   Reports
                 </Link>
               </>
+            )}
+
+            {/* Testing Button - Mobile */}
+            {isConnected && (
+              <Link
+                to="/test/contracts"
+                className="block text-neutral-300 hover:text-white py-2 px-3 rounded border border-neutral-600 text-center"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                🧪 Test Contracts
+              </Link>
             )}
 
             <div className="pt-4 border-t border-neutral-700">

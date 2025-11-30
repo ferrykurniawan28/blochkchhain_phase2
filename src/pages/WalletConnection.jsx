@@ -14,12 +14,16 @@ import {
   Loader2,
   CheckCircle2,
   LayoutDashboard,
+  Key,
+  ChevronDown,
 } from "lucide-react";
 
 const WalletConnection = () => {
-  const { connectWallet, isConnected, account, selectRole } = useWeb3();
+  const { connectWallet, connectWithPrivateKey, isConnected, account, selectRole } = useWeb3();
   const [isConnecting, setIsConnecting] = useState(false);
   const [showRoleSelection, setShowRoleSelection] = useState(false);
+  const [showDebugMode, setShowDebugMode] = useState(false);
+  const [privateKeyInput, setPrivateKeyInput] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -35,6 +39,25 @@ const WalletConnection = () => {
 
     if (result.success) {
       setShowRoleSelection(true);
+    }
+  };
+
+  const handleConnectPrivateKey = async () => {
+    if (!privateKeyInput.trim()) {
+      alert("Please enter a private key");
+      return;
+    }
+
+    setIsConnecting(true);
+    const result = await connectWithPrivateKey(privateKeyInput);
+    setIsConnecting(false);
+
+    if (result.success) {
+      setPrivateKeyInput("");
+      setShowDebugMode(false);
+      setShowRoleSelection(true);
+    } else {
+      alert("Error: " + result.error);
     }
   };
 
@@ -115,10 +138,48 @@ const WalletConnection = () => {
                     <ChevronRight className="w-5 h-5 text-slate-600 group-hover:text-orange-400 transition-colors" />
                   </button>
 
+                  {/* DEBUG MODE - Connect with Private Key */}
+                  <div className="mt-6 pt-6 border-t border-slate-700/50">
+                    <button
+                      onClick={() => setShowDebugMode(!showDebugMode)}
+                      className="w-full flex items-center gap-4 p-3 text-xs text-slate-400 hover:text-slate-300 transition-colors"
+                    >
+                      <Key className="w-4 h-4" />
+                      <span>🔧 Debug Mode</span>
+                      <ChevronDown
+                        className={`w-4 h-4 ml-auto transition-transform ${
+                          showDebugMode ? "rotate-180" : ""
+                        }`}
+                      />
+                    </button>
+
+                    {showDebugMode && (
+                      <div className="mt-3 p-4 bg-yellow-500/5 border border-yellow-500/20 rounded-lg space-y-3">
+                        <p className="text-xs text-yellow-600 font-medium">
+                          ⚠️ Debug mode - Use only for testing
+                        </p>
+                        <input
+                          type="password"
+                          value={privateKeyInput}
+                          onChange={(e) => setPrivateKeyInput(e.target.value)}
+                          placeholder="Enter private key (0x...)"
+                          className="w-full px-3 py-2 bg-slate-800/50 border border-slate-600/50 rounded-lg text-xs text-slate-300 placeholder-slate-500 focus:outline-none focus:border-yellow-500/50 focus:ring-1 focus:ring-yellow-500/20"
+                        />
+                        <button
+                          onClick={handleConnectPrivateKey}
+                          disabled={isConnecting || !privateKeyInput.trim()}
+                          className="w-full px-3 py-2 bg-yellow-500/10 hover:bg-yellow-500/20 border border-yellow-500/30 rounded-lg text-xs font-medium text-yellow-400 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                        >
+                          {isConnecting ? "Connecting..." : "Connect with Private Key"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
                   {/* WalletConnect - Disabled */}
                   <button
                     disabled
-                    className="w-full flex items-center gap-4 p-4 bg-transparent border border-slate-800 rounded-xl opacity-40 cursor-not-allowed"
+                    className="w-full flex items-center gap-4 p-4 bg-transparent border border-slate-800 rounded-xl opacity-40 cursor-not-allowed mt-3"
                   >
                     <div className="w-12 h-12 flex items-center justify-center bg-blue-500/10 rounded-lg shrink-0">
                       <Link2 className="w-6 h-6 text-blue-400" />

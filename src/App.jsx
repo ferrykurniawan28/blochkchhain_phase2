@@ -31,6 +31,12 @@ import VendorDashboard from "./pages/VendorDashboard";
 import AgreementReview from "./pages/AgreementReview";
 import { NotificationProvider } from "./pages/NotificationSystem";
 
+// TESTING PAGE
+import SmartContractTester from "./pages/SmartContractTester";
+
+// DEBUG PAGE
+import DebugInfo from "./pages/DebugInfo";
+
 // Protected Route Component
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { isConnected, userRole } = useWeb3();
@@ -184,6 +190,26 @@ function App() {
           element={
             <ProtectedRoute>
               <ReceiptSuccess />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* ===== TESTING ROUTES ===== */}
+        <Route
+          path="/test/contracts"
+          element={
+            <ProtectedRoute>
+              <SmartContractTester />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* ===== DEBUG ROUTES ===== */}
+        <Route
+          path="/debug"
+          element={
+            <ProtectedRoute>
+              <DebugInfo />
             </ProtectedRoute>
           }
         />

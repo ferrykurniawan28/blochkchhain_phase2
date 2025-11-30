@@ -151,29 +151,67 @@ export const parseContractError = (error) => {
 
   const errorMessage = error.message || error.toString();
 
-  // Common contract errors
-  if (errorMessage.includes("insufficient funds")) {
-    return "Insufficient funds for transaction";
+  // Permission/Role errors
+  if (errorMessage.includes("Only finance team")) {
+    return "❌ You're not a finance team member. Run: node setup-finance-team.js to add your wallet.";
   }
-  if (errorMessage.includes("nonce too low")) {
-    return "Transaction nonce too low - try again";
+  if (errorMessage.includes("Only owner")) {
+    return "❌ You don't have CFO/Owner role. Ask the contract owner to deploy with your wallet address.";
   }
-  if (errorMessage.includes("Already approved")) {
-    return "Already approved by this role";
+  if (errorMessage.includes("Only CFO")) {
+    return "❌ Only CFO wallet can perform this action. Check QUICK_FIX.txt for CFO wallet address.";
+  }
+  if (errorMessage.includes("Only assigned vendor")) {
+    return "❌ Only the assigned vendor can approve. Create agreement with your wallet first.";
   }
   if (errorMessage.includes("execution reverted")) {
     const match = errorMessage.match(/reverted: (.*?)(?:\n|$)/);
-    if (match) return `Transaction failed: ${match[1]}`;
+    if (match) {
+      const reason = match[1];
+      if (reason.includes("finance team")) {
+        return `❌ Not in finance team. Run setup-finance-team.js first.`;
+      }
+      if (reason.includes("Owner") || reason.includes("owner")) {
+        return `❌ Permission denied: ${reason}. Use owner/CFO wallet.`;
+      }
+      return `Transaction failed: ${reason}`;
+    }
     return "Transaction reverted - validation failed";
   }
+
+  // Network/Gas errors
+  if (errorMessage.includes("insufficient funds")) {
+    return "❌ Insufficient ETH for gas. Get testnet ETH from faucet.";
+  }
+  if (errorMessage.includes("UNPREDICTABLE_GAS_LIMIT")) {
+    return "❌ Transaction would fail. Check: 1) Permissions 2) Contract parameters 3) Agreement exists";
+  }
+  if (errorMessage.includes("nonce too low")) {
+    return "❌ Transaction nonce too low - try again";
+  }
+
+  // Not initialized errors
+  if (errorMessage.includes("not initialized")) {
+    return "❌ Contract not initialized. Check DEPLOYMENT_STATUS.md for setup steps.";
+  }
+  if (errorMessage.includes("Cannot read properties of null")) {
+    return "❌ Contract is null. Verify address in constants.js or check /debug page.";
+  }
+
+  // User rejection
   if (errorMessage.includes("User denied")) {
     return "User rejected the transaction";
   }
+
+  // Generic errors
   if (errorMessage.includes("pending")) {
     return "Transaction pending - please wait";
   }
+  if (errorMessage.includes("undefined")) {
+    return "❌ Missing required parameter. Check function signature in METHOD_REFERENCE.md";
+  }
 
-  return errorMessage.substring(0, 200);
+  return errorMessage.substring(0, 300);
 };
 
 /**
